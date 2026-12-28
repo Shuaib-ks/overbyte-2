@@ -5,14 +5,20 @@ import { resolve, dirname, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "./server/database.mjs";
 import { describeError } from "./server/diagnostics.mjs";
+import * as bowls from "./server/bowls.mjs";
+import { askGemini, asksFor, context, guideAnswer } from "./server/assistant.mjs";
 import { Service, HttpError, SESSION_MAX_AGE } from "./server/service.mjs";
 const root = dirname(fileURLToPath(import.meta.url));
-const cookieToken = (req) =>
+const readCookie = (req, name) =>
   (req.headers.cookie || "")
     .split(";")
     .map((s) => s.trim())
-    .find((s) => s.startsWith("overbyte_session="))
-    ?.slice(17);
+    .find((s) => s.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+const clientIp = (req) =>
+  process.env.VERCEL === "1"
+    ? String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim()
+    : req.socket?.remoteAddress || "unknown";
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -31,11 +37,17 @@ export function createApp({
   database,
   monitorEnabled = process.env.VERCEL !== "1",
   cronSecret = process.env.CRON_SECRET,
+  geminiKey = process.env.GEMINI_API_KEY,
+  geminiModel = process.env.GEMINI_MODEL,
+  fetchImpl = fetch,
+  cookieName = "overbyte_session",
+  // Set only by scripts/demo.mjs, to show both sides on one local page.
+  frameAncestors = "",
 } = {}) {
   const db = database || openDatabase(dbPath),
     service = new Service(db);
   const cookie = (token, remove = false) =>
-    `overbyte_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${remove ? 0 : SESSION_MAX_AGE}${secureCookies ? "; Secure" : ""}`;
+    `${cookieName}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${remove ? 0 : SESSION_MAX_AGE}${secureCookies ? "; Secure" : ""}`;
   const json = (res, status, data) => {
     res.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
@@ -57,10 +69,10 @@ export function createApp({
     };
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
-    res.setHeader("X-Frame-Options", "DENY");
+    if (!frameAncestors) res.setHeader("X-Frame-Options", "DENY");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors ${frameAncestors || "'none'"}; base-uri 'self'; form-action 'self'`,
     );
     try {
       const url = new URL(req.url, "http://localhost"),
@@ -145,7 +157,18 @@ export function createApp({
             checkedAt: new Date().toISOString(),
           });
         }
-        const token = cookieToken(req);
+        // Bowls: open to anyone hungry, no account needed.
+        if (path === "/api/bowls" && req.method === "GET")
+          return json(res, 200, { bowls: bowls.menu(service) });
+        if (path === "/api/bowls/reserve" && req.method === "POST") {
+          service.authAttempt([`bowl:${clientIp(req)}`], { limit: 40, message: "Too many reservations from here. Try again in 15 minutes." });
+          return json(res, 200, { result: bowls.reserve(service, p) });
+        }
+        if (path === "/api/bowls/mine" && req.method === "POST")
+          return json(res, 200, { orders: bowls.mine(service, p.keys), bowls: bowls.menu(service) });
+        if (path === "/api/bowls/cancel" && req.method === "POST")
+          return json(res, 200, { result: bowls.cancelByGuest(service, p.key) });
+        const token = readCookie(req, cookieName);
         let user = service.session(token);
         if (path === "/api/state" && req.method === "GET")
           return json(res, 200, stateFor(user));
@@ -153,18 +176,8 @@ export function createApp({
           ["/api/auth/signup", "/api/auth/login"].includes(path) &&
           req.method === "POST"
         ) {
-          const ip =
-            process.env.VERCEL === "1"
-              ? String(
-                  req.headers["x-forwarded-for"] ||
-                    req.socket?.remoteAddress ||
-                    "unknown",
-                )
-                  .split(",")[0]
-                  .trim()
-              : req.socket?.remoteAddress || "unknown";
           service.authAttempt([
-            `ip:${ip}`,
+            `ip:${clientIp(req)}`,
             `email:${String(p.email || "")
               .trim()
               .toLowerCase()
@@ -192,6 +205,16 @@ export function createApp({
         if (req.method === "GET")
           throw new HttpError(404, "Endpoint not found.");
         const b = user.business_id;
+        if (path === "/api/chat" && req.method === "POST") {
+          // Everything the helper needs is read before waiting on Gemini; nothing touches the database after.
+          const ask = asksFor(p), facts = context(stateFor(user));
+          let online = Boolean(geminiKey);
+          if (online) try { service.authAttempt([`chat:${b}`], { limit: 40 }); service.authAttempt(["chat:all"], { limit: 400 }); }
+          catch (error) { if (error.status !== 429) throw error; online = false; }
+          service.telemetry = null;
+          const answer = online ? await askGemini({ ...ask, facts, key: geminiKey, model: geminiModel, fetchImpl }) : null;
+          return json(res, 200, answer || guideAnswer(ask.message, facts));
+        }
         let result, m;
         mutationStarted = performance.now();
         if (path === "/api/inventory" && req.method === "POST")
@@ -228,8 +251,30 @@ export function createApp({
         )
           result =
             m[2] === "advance"
-              ? service.advanceOrder(b, m[1])
+              ? service.advanceOrder(b, m[1], p)
               : service.cancelOrder(b, m[1]);
+        else if (
+          (m = path.match(/^\/api\/orders\/([\w-]+)\/pickup$/)) &&
+          req.method === "POST"
+        )
+          result = service.pickupStep(b, m[1], p);
+        else if (path === "/api/kitchen/bowls" && req.method === "POST")
+          result = bowls.cook(service, b, p);
+        else if (
+          (m = path.match(/^\/api\/kitchen\/bowls\/([\w-]+)\/close$/)) &&
+          req.method === "POST"
+        )
+          result = bowls.closeBowl(service, b, m[1]);
+        else if (
+          (m = path.match(/^\/api\/kitchen\/bowl-orders\/([\w-]+)\/(collect|cancel)$/)) &&
+          req.method === "POST"
+        )
+          result =
+            m[2] === "collect"
+              ? bowls.handOver(service, b, m[1], p.code)
+              : bowls.cancelByKitchen(service, b, m[1]);
+        else if (path === "/api/needs" && req.method === "POST")
+          result = service.shareNeeds(b, p);
         else if (path === "/api/profile" && req.method === "PATCH")
           result = service.profile(b, p);
         else if (path === "/api/settings" && req.method === "PATCH")

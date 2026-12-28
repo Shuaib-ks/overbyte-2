@@ -11,7 +11,8 @@ test('remembered users bypass the entry and sign-in pages but retain deep links'
   assert.equal(returningUserRoute({ authed: false }, '#/login'), null);
 });
 
-test('startup uses neutral placeholders without an opening-workspace interstitial or private data', () => {
+test('startup shows a fact and an idea without private data', () => {
   assert.match(startupView(), /aria-busy="true"/);
+  assert.match(startupView(), /Did you know\?/);
   assert.doesNotMatch(startupView(), /Opening|Connecting|auth-wrap|GreenFork|Sign In/);
 });

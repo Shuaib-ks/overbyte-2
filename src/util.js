@@ -57,7 +57,9 @@ export function seededRand(seed) {
 export function riskOf(p) { return p >= 55 ? "high" : p >= 30 ? "medium" : "low"; }
 
 export const RISK_META = {
-  high: { label: "High risk", badge: "badge-high", color: "#f0564a" },
-  medium: { label: "Medium risk", badge: "badge-medium", color: "#f5a524" },
-  low: { label: "Low risk", badge: "badge-low", color: "#34d399" },
+  high: { label: "High risk", badge: "badge-high", color: "#b2362a" },
+  medium: { label: "Medium risk", badge: "badge-medium", color: "#d98a2b" },
+  low: { label: "Low risk", badge: "badge-low", color: "#1f7a4d" },
 };
+
+export const money = (value) => `₹${Number(value).toLocaleString("en-IN", { minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;

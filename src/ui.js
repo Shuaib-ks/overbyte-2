@@ -5,23 +5,7 @@
 import { icon, foodArt } from "./icons.js";
 import { esc, fmtINR, fmtQty, RISK_META, agoFromMins } from "./util.js";
 
-/* ---------- Brand ---------- */
-export function logoMark(size = 30) {
-  return `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="lgm" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#9a8fff"/><stop offset="100%" stop-color="#5b48e8"/>
-      </linearGradient>
-    </defs>
-    <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#lgm)" opacity="0.16"/>
-    <rect x="1.5" y="1.5" width="37" height="37" rx="10" stroke="url(#lgm)" stroke-width="1.6"/>
-    <path d="M12 14l6 6-6 6" stroke="url(#lgm)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M21.5 26h7" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round"/>
-    <circle cx="28.5" cy="14.5" r="2.5" fill="url(#lgm)"/>
-  </svg>`;
-}
-
-export const wordmark = () => `<span class="wordmark">Over<i>Byte</i></span>`;
+export { logoMark, wordmark } from "./icons.js";
 
 /* ---------- Badges ---------- */
 export function riskBadge(risk) {
@@ -65,7 +49,7 @@ export function metricCard({ label, value, delta, deltaDir, foot, spark, icon: i
 }
 
 /* ---------- Match visuals ---------- */
-export function matchTag(match, label = "AI MATCH") {
+export function matchTag(match, label = "Match") {
   if (match?.score === null || match?.score === undefined || !Number.isFinite(Number(match.score))) return `<span class="badge badge-neutral">No demand match yet</span>`;
   const score = Math.max(0, Math.min(100, Math.round(Number(match.score))));
   return `<span class="match-tag" title="Rules-based compatibility score, not prediction accuracy">
@@ -81,8 +65,8 @@ export function matchRing(score, size = 84, stroke = 8) {
   const c = 2 * Math.PI * r;
   return `<span class="match-ring" style="width:${size}px;height:${size}px">
     <svg width="${size}" height="${size}">
-      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="${stroke}"/>
-      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#9a8fff" stroke-width="${stroke}" stroke-linecap="round"
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(23,35,27,.08)" stroke-width="${stroke}"/>
+      <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#1f7a4d" stroke-width="${stroke}" stroke-linecap="round"
         stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - score / 100)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
     </svg>
     <span class="mr-val" style="font-size:${size * 0.24}px">${available ? `${score}%` : "—"}</span>
@@ -130,6 +114,7 @@ export function openModal(html, { wide = false, onClose } = {}) {
   const requestClose = () => { if (!modal.dataset.pending) closeModal(onClose); };
   veil.addEventListener("mousedown", (event) => { if (event.target === veil) requestClose(); });
   modalRoot.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", requestClose));
+  dragToClose(modal, veil, requestClose);
   modalKeyHandler = (event) => {
     if (event.key === "Escape") { event.preventDefault(); requestClose(); }
     if (event.key === "Tab") {
@@ -141,8 +126,19 @@ export function openModal(html, { wide = false, onClose } = {}) {
     }
   };
   document.addEventListener("keydown", modalKeyHandler);
-  queueMicrotask(() => { if (modal.isConnected) (modal.querySelector("input:not([disabled]), select:not([disabled]), textarea:not([disabled])") || modal).focus(); });
+  queueMicrotask(() => { if (modal.isConnected) ((window.innerWidth > 820 && modal.querySelector("input:not([disabled]), select:not([disabled]), textarea:not([disabled])")) || modal).focus({ preventScroll: true }); });
   return modal;
+}
+/* On a phone a dialog is a sheet: pull it down to put it away. */
+function dragToClose(sheet, veil, close) {
+  let from = null, by = 0;
+  sheet.addEventListener("pointerdown", (event) => {
+    if (window.innerWidth > 820 || sheet.scrollTop > 0 || event.button || event.target.closest("button, a, input, select, textarea, label, summary, .picks")) return;
+    from = event.clientY; by = 0; sheet.setPointerCapture(event.pointerId);
+  });
+  sheet.addEventListener("pointermove", (event) => { if (from == null) return; by = Math.max(0, event.clientY - from); sheet.style.transform = `translateY(${by}px)`; sheet.style.transition = "none"; veil.style.setProperty("--dim", String(Math.max(0.2, 1 - by / 500))); });
+  const drop = () => { if (from == null) return; from = null; sheet.style.transition = ""; if (by > 110 && !sheet.dataset.pending) close(); else { sheet.style.transform = ""; veil.style.removeProperty("--dim"); } };
+  sheet.addEventListener("pointerup", drop); sheet.addEventListener("pointercancel", drop);
 }
 export function closeModal(cb) {
   if (modalKeyHandler) document.removeEventListener("keydown", modalKeyHandler);
@@ -302,7 +298,7 @@ export function notifItem(n) {
   return `<button type="button" class="notif ${n.read ? "" : "unread"}" data-notif="${esc(n.id)}" style="width:100%;text-align:left" aria-label="${n.read ? "Read notification:" : "Mark as read:"} ${esc(n.title)}">
     <span class="n-icon" style="background:${bg};color:${fg}">${icon(ic, 15)}</span>
     <div class="flex-1" style="min-width:0">
-      <div class="row gap-8"><span class="n-kind">${esc(n.kind)}</span><span class="badge ${PRIO_LABEL[n.prio] || "badge-neutral"}" style="height:17px;font-size:9.5px">${esc(n.prio)}</span></div>
+      <div class="row gap-8"><span class="n-kind">${esc(n.kind === "AI ALERT" ? "Alert" : n.kind[0] + n.kind.slice(1).toLowerCase())}</span><span class="badge ${PRIO_LABEL[n.prio] || "badge-neutral"}" style="height:20px;font-size:12px">${esc(n.prio)}</span></div>
       <div class="n-title">${esc(n.title)}</div>
       <div class="n-body">${esc(n.body)}</div>
     </div>

@@ -1,8 +1,10 @@
 /* Purchases and sales with explicit seller-controlled stock handover. */
+import { showPour } from "../pour.js";
 import { icon, foodArt } from "../icons.js";
 import { fmtINR, fmtNum, esc, agoFromMins } from "../util.js";
 import { selectors, actions, store } from "../store.js";
-import { pageHead, statusBadge, avatar, verifiedBadge, orderTimeline, emptyState, toast, openModal, modalHead, closeModal } from "../ui.js";
+import { netRescue } from "../carbon.js";
+import { pageHead, statusBadge, verifiedBadge, emptyState, toast, openModal, modalHead, closeModal } from "../ui.js";
 
 const state = { tab: "purchases", context: null, bizId: null };
 const money = (value) => Number(value).toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
@@ -10,54 +12,87 @@ const quantity = (value) => fmtNum(value, Number(value) % 1 ? 2 : 0);
 const fulfilled = (order) => ["Picked up", "Completed"].includes(order.status);
 const canCancel = (order) => ["Confirmed", "Awaiting pickup", "Ready for pickup"].includes(order.status);
 
+function carbonLine(order) {
+  const r = order.status === "Cancelled" ? null : netRescue(order);
+  if (!r) return "";
+  return `<p style="color:${r.net != null && r.net <= 0 ? "var(--danger)" : "var(--success)"}">${icon("leaf", 15)}${r.net == null ? `${fmtNum(r.food, 1)} kg CO₂e in this food · pickup distance unknown` : `${fmtNum(r.net, 1)} kg CO₂e net ${fulfilled(order) ? "saved" : "if collected"}`}</p>`;
+}
+
+/* One card, one next move: whose turn it is and the single button for it. */
+const TRACK = ["Reserved", "Ready", "Handed over", "Finished"];
+const place = (status) => ({ "Ready for pickup": 1, "Picked up": 2, Completed: 4 }[status] ?? 0);
+function track(status) {
+  if (status === "Cancelled") return "";
+  const at = place(status);
+  return `<ol class="track">${TRACK.map((name, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}" ${i === at ? 'aria-current="step"' : ""}>${name}</li>`).join("")}</ol>`;
+}
+function doNext(order, isPurchase) {
+  const box = (title, text, button = "") => `<div class="do-next"><p><b>${title}</b>${text}</p>${button}</div>`;
+  const advance = (label) => `<button class="btn btn-primary" data-advance="${esc(order.id)}">${label}</button>`;
+  const arrived = order.pickupStage === "Arrived";
+  if (["Confirmed", "Awaiting pickup"].includes(order.status)) return isPurchase
+    ? box("Waiting for the kitchen", "They are packing it. You will see it here when it is ready.")
+    : box("Your move: pack it", "Then tell the buyer it is ready.", advance("It is packed"));
+  if (order.status === "Ready for pickup") {
+    if (!isPurchase) return box(arrived ? "Your buyer is here" : order.pickupStage === "On my way" ? "Your buyer is on the way" : "Pack it. The buyer is coming", order.hasCode ? "Ask for their 4-digit code when you hand it over." : "Confirm when you hand it over.", advance(order.hasCode ? "Enter the code" : "Hand it over"));
+    const next = { "": "On my way", "On my way": "Arrived" }[order.pickupStage];
+    return `<div class="do-next"><p><b>${arrived ? "Check the food, then show this code" : order.pickupStage ? "Tell them when you arrive" : "It is yours. Off you go"}</b><span class="code">${esc(order.code)}</span></p><div class="row gap-8 wrap">${next ? `<button class="btn btn-primary" data-step="${next}" data-order="${esc(order.id)}">${icon("truck", 16)}${next === "Arrived" ? "I’ve arrived" : next}</button>` : ""}<button type="button" class="btn btn-ghost" data-new-code="${esc(order.id)}">New code</button></div></div>`;
+  }
+  if (order.status === "Picked up") return isPurchase ? box("It is in your stock", "The kitchen will close the order.") : box("Your move: finish", "Close the order once you are paid.", advance("Finish order"));
+  if (order.status === "Completed") return box("Done", isPurchase ? "This food found its next home. Yours." : "This food found its next home.");
+  return `<p class="t-sm secondary" style="margin-top:12px">Cancelled. The food went back to the kitchen’s stock.</p>`;
+}
+
 function orderCard(order) {
   const isPurchase = order.buyer === store.get().bizId;
-  const counterparty = selectors.business(isPurchase ? order.seller : order.buyer) || { name: "Business", type: "Business" };
-  const transitions = { Confirmed: "Mark ready for pickup", "Awaiting pickup": "Mark ready for pickup", "Ready for pickup": "Confirm pickup", "Picked up": "Mark completed" };
-  const advanceLabel = !isPurchase ? transitions[order.status] : null;
-  const date = order.createdAt ? new Date(order.createdAt).toLocaleString() : agoFromMins(order.placedMins ?? 0);
-  return `<div class="card order-card card-hover"><div class="order-head"><div style="width:48px;height:48px;border-radius:12px;overflow:hidden;flex:none">${foodArt(order.product)}</div>
-    <div class="flex-1" style="min-width:0"><div class="row gap-8 wrap"><b>${esc(order.product)}</b>${statusBadge(order.status)}</div><div class="t-xs muted" style="margin-top:2px"><span class="order-id">${esc(order.id)}</span> · ${esc(date)}</div></div>
-    <div style="text-align:right"><div class="t-num-lg" style="font-size:17px">${money(order.total ?? order.qty * order.price)}</div><div class="t-xs muted">${quantity(order.qty)} ${esc(order.unit)} × ${money(order.price)}</div></div></div>
-    <div class="order-line wrap">${avatar(counterparty, "sm")}<span class="t-sm secondary">${isPurchase ? "From" : "To"} <b style="color:var(--text-primary)">${esc(counterparty.name)}</b></span>${counterparty.verified ? verifiedBadge() : ""}<span class="t-xs muted" style="margin-left:auto">${icon("truck", 12)} ${esc(order.pickup)}</span></div>
-    ${orderTimeline(order.status)}
-    ${order.counterpartyContact ? `<p class="t-xs muted" style="margin-top:12px">Coordinate pickup: <a href="mailto:${encodeURIComponent(order.counterpartyContact)}">${esc(order.counterpartyContact)}</a></p>` : ""}
-    ${isPurchase && counterparty.loc ? `<p class="t-xs muted" style="margin-top:12px">${icon("mapPin", 12)} Pickup area: ${esc(counterparty.loc)}</p>` : ""}
-    <p class="t-xs muted" style="margin-top:12px">${order.status === "Cancelled" ? "Reservation released. No inventory was transferred." : fulfilled(order) ? "Inventory handover recorded · payment arranged directly at pickup." : isPurchase ? "Stock reserved · pay the seller at pickup. The seller confirms handover." : "Payment is arranged directly at pickup. Confirm handover only after releasing the goods."}</p>
-    ${advanceLabel || canCancel(order) ? `<div class="row gap-8 wrap" style="margin-top:14px">${advanceLabel ? `<button class="btn btn-success btn-sm" data-advance="${esc(order.id)}">${icon("check", 13)}${advanceLabel}</button>` : ""}${canCancel(order) ? `<button class="btn btn-ghost btn-sm" data-cancel="${esc(order.id)}">Cancel order</button>` : ""}</div>` : ""}
-  </div>`;
+  const other = selectors.business(isPurchase ? order.seller : order.buyer) || { name: "Business", type: "Business" };
+  const date = order.createdAt ? new Date(order.createdAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : agoFromMins(order.placedMins ?? 0);
+  const over = ["Completed", "Cancelled"].includes(order.status);
+  return `<article class="pass ${over ? "over" : ""}"><div class="pass-top"><span class="pass-art">${foodArt(order.product, "bare", order.status === "Cancelled" ? "gone" : "calm")}</span><div class="flex-1"><h2>${quantity(order.qty)} ${esc(order.unit)} ${esc(order.product)}</h2><p>${isPurchase ? "From" : "To"} ${esc(other.name)}${other.verified ? verifiedBadge() : ""}</p>${statusBadge(order.status)}</div><b class="pass-price">${money(order.total ?? order.qty * order.price)}</b></div>
+    <div class="pass-stub">${track(order.status)}${doNext(order, isPurchase)}
+      <details class="adjust" data-keep="order-${esc(order.id)}"><summary>Details</summary><div class="t-sm secondary pass-more"><p>${icon("clock", 15)}Collect: ${esc(order.pickup)}</p>${isPurchase && other.loc ? `<p>${icon("mapPin", 15)}${esc(other.loc)}</p>` : ""}${order.counterpartyContact ? `<p>${icon("mail", 15)}<a href="mailto:${encodeURIComponent(order.counterpartyContact)}">${esc(order.counterpartyContact)}</a></p>` : ""}<p>${icon("receipt", 15)}Reserved ${esc(date)} at ${money(order.price)} per ${esc(order.unit)}</p><p>${icon("wallet", 15)}${order.status === "Cancelled" ? "Nothing was paid or moved." : "Paid in person at pickup, not in the app."}</p>${carbonLine(order)}</div>
+      ${canCancel(order) ? `<button class="btn btn-ghost btn-sm" data-cancel="${esc(order.id)}">Cancel order</button>` : ""}</details></div></article>`;
 }
 
 export function render() {
-  if (state.bizId !== store.get().bizId) Object.assign(state, { tab: "purchases", context: null, bizId: store.get().bizId });
+  if (state.bizId !== store.get().bizId) Object.assign(state, { tab: "", context: null, bizId: store.get().bizId });
   if (state.context !== location.hash) {
     state.context = location.hash;
     if (new URLSearchParams(location.hash.split("?")[1] || "").has("sales")) state.tab = "sales";
+    if (new URLSearchParams(location.hash.split("?")[1] || "").has("purchases")) state.tab = "purchases";
   }
   const appState = store.get();
   const orders = selectors.ordersFor(appState);
+  const live = (o) => !["Completed", "Cancelled"].includes(o.status);
   const newestFirst = (a, b) => b.createdAt && a.createdAt ? Date.parse(b.createdAt) - Date.parse(a.createdAt) : (a.placedMins || 0) - (b.placedMins || 0);
   const purchases = orders.filter((o) => o.buyer === appState.bizId).sort(newestFirst);
   const sales = orders.filter((o) => o.seller === appState.bizId).sort(newestFirst);
+  // Open on the side that has something to do.
+  if (!state.tab) state.tab = !purchases.some(live) && (sales.some(live) || !purchases.length && sales.length) ? "sales" : "purchases";
   const list = state.tab === "purchases" ? purchases : sales;
   const total = (rows) => rows.filter(fulfilled).reduce((sum, o) => sum + (o.total ?? o.qty * o.price), 0);
-  return `${pageHead("Orders", "Purchase reservations, seller handovers and completed transactions", `<div class="row gap-14 t-xs muted"><span>${icon("cart", 12)} Received ${fmtINR(total(purchases))}</span><span>${icon("wallet", 12)} Supplied ${fmtINR(total(sales))}</span></div>`)}
-    <div class="tabs" style="margin-bottom:18px"><button class="tab ${state.tab === "purchases" ? "active" : ""}" data-tab="purchases">${icon("cart", 13)} Purchases<span class="count">${purchases.length}</span></button><button class="tab ${state.tab === "sales" ? "active" : ""}" data-tab="sales">${icon("wallet", 13)} Sales<span class="count">${sales.length}</span></button></div>
-    ${list.length ? `<div class="page-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))">${list.map(orderCard).join("")}</div>` : emptyState({ icon: "receipt", title: state.tab === "purchases" ? "No purchases yet" : "No sales yet", sub: state.tab === "purchases" ? "Browse surplus published by other businesses, then reserve the quantity you need." : "Orders appear here when another business buys from your listings.", action: state.tab === "purchases" ? `<a class="btn btn-primary" href="#/app/surplus">${icon("search", 14)}Find Surplus</a>` : `<a class="btn btn-primary" href="#/app/surplus/new">${icon("plus", 14)}Create Listing</a>` })}`;
+  const paid = [total(purchases) ? `Bought ${fmtINR(total(purchases))}.` : "", total(sales) ? `Sold ${fmtINR(total(sales))}.` : ""].filter(Boolean).join(" ");
+  return `${pageHead("Pickups", `Every card shows whose move it is. ${paid}`)}
+    <div class="chips" role="group" aria-label="Direction">${[["purchases", "Coming to you", purchases], ["sales", "Leaving you", sales]].map(([id, label, rows]) => `<button class="chip" data-tab="${id}" aria-pressed="${state.tab === id}">${label} <span>${rows.length}</span></button>`).join("")}</div>
+    ${list.length ? `<div class="passes">${list.map(orderCard).join("")}</div>` : emptyState({ icon: "receipt", title: state.tab === "purchases" ? "Nothing coming in yet" : "Nothing going out yet", sub: state.tab === "purchases" ? "Check what is nearby, then pour some to yourself." : "When a kitchen reserves your food, it shows up here.", action: state.tab === "purchases" ? `<a class="btn btn-primary" href="#/app/surplus">${icon("search", 16)}Find food</a>` : `<a class="btn btn-primary" href="#/app/surplus/new">${icon("plus", 16)}Offer food</a>` })}`;
 }
 
 function confirmChange(order, cancel) {
   const pickup = order.status === "Ready for pickup";
-  const title = cancel ? "Cancel order?" : pickup ? "Confirm inventory handover?" : order.status === "Picked up" ? "Complete order?" : "Mark order ready?";
-  const body = cancel ? "This releases the reservation back to the seller. Both businesses will see the cancellation." : pickup ? `Confirm that ${quantity(order.qty)} ${esc(order.unit)} of ${esc(order.product)} has been collected. This transfers stock from your inventory to the buyer's inventory and cannot be cancelled.` : order.status === "Picked up" ? "Mark this transaction as completed. The inventory handover has already been recorded." : "The buyer will be notified that their order is ready for collection.";
-  const modal = openModal(`${modalHead(title)}<div class="modal-body"><p class="t-body">${body}</p><p id="order-action-error" role="alert" class="t-sm" style="color:var(--danger);margin-top:12px"></p></div><div class="modal-foot"><button class="btn btn-ghost" data-close>Go back</button><button class="btn ${cancel ? "btn-danger" : "btn-primary"}" id="order-action-confirm">${cancel ? "Cancel order" : "Confirm"}</button></div>`);
+  const title = cancel ? "Cancel order?" : pickup ? "Hand it over?" : order.status === "Picked up" ? "Finish this order?" : "Is it packed?";
+  const body = cancel ? "This releases the reservation back to the seller. Both businesses will see the cancellation." : pickup ? `${quantity(order.qty)} ${esc(order.unit)} of ${esc(order.product)} moves from your stock to theirs. This cannot be undone.` : order.status === "Picked up" ? "The food has already moved. This closes the order." : "The buyer will be told it is ready to collect.";
+  const modal = openModal(`${modalHead(title)}<div class="modal-body"><p class="t-body">${body}</p>${pickup && !cancel && order.hasCode ? `<div class="field" style="margin-top:16px"><label for="pickup-code">Buyer’s 4-digit pickup code</label><input class="input input-mono" id="pickup-code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0000" style="font-size:22px;letter-spacing:.2em"/></div>` : ""}<p id="order-action-error" role="alert" class="t-sm" style="color:var(--danger);margin-top:12px"></p></div><div class="modal-foot"><button class="btn btn-ghost" data-close>Go back</button><button class="btn ${cancel ? "btn-danger" : "btn-primary"}" id="order-action-confirm">${cancel ? "Cancel order" : pickup ? "Hand it over" : order.status === "Picked up" ? "Finish order" : "Yes, it is packed"}</button></div>`);
+  const stock = selectors.enrichedInventory().filter((i) => i.product.toLowerCase() === order.product.toLowerCase() && i.unit === order.unit).reduce((sum, i) => sum + i.qty, 0);
   const button = modal.querySelector("#order-action-confirm");
+  modal.querySelector("#pickup-code")?.addEventListener("keydown", (event) => { if (event.key === "Enter") button.click(); });
+  modal.querySelector("#pickup-code")?.focus();
   button.addEventListener("click", async () => {
     button.disabled = true;
     try {
-      if (cancel) await actions.cancelOrder(order.id); else await actions.advanceOrder(order.id);
+      if (cancel) await actions.cancelOrder(order.id); else await actions.advanceOrder(order.id, modal.querySelector("#pickup-code")?.value.trim());
       closeModal();
-      toast(cancel ? "Order cancelled" : "Order updated", cancel ? "The reservation has been released." : pickup ? "Inventory transferred to the buyer." : "Both businesses can see the updated status.", cancel ? "info" : "success");
+      if (pickup && !cancel) showPour({ title: "It found its next home", product: order.product, unit: order.unit, from: { name: "Your stock", before: stock, after: Math.max(0, Math.round((stock - order.qty) * 100) / 100) }, to: { name: (selectors.business(order.buyer) || { name: "Your buyer" }).name, before: 0, after: order.qty }, note: "Your stock and theirs are both up to date. Finish the order once you are paid.", next: { label: "See the carbon saved", href: "#/app/impact" } });
+      else toast(cancel ? "Order cancelled" : order.status === "Picked up" ? "Order finished" : "The buyer has been told", cancel ? "The food is back in the kitchen’s stock." : order.status === "Picked up" ? "Nicely done." : "Next: they come with a 4-digit code.", cancel ? "info" : "success");
     } catch (err) { modal.querySelector("#order-action-error").textContent = err.message || "Unable to update this order. Please try again."; button.disabled = false; }
   });
 }
@@ -68,6 +103,13 @@ export function init(root) {
     const content = root.closest(".content") || root;
     content.innerHTML = `<div class="page">${render()}</div>`;
     init(content);
+  }));
+  root.querySelectorAll("[data-step], [data-new-code]").forEach((button) => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      if (button.dataset.step) await actions.pickupStep(button.dataset.order, { stage: button.dataset.step });
+      else await actions.pickupStep(button.dataset.newCode, { newCode: true });
+    } catch (err) { button.disabled = false; toast("Could not update pickup", esc(err.message || "Please try again."), "error"); }
   }));
   root.querySelectorAll("[data-advance], [data-cancel]").forEach((button) => button.addEventListener("click", () => {
     const order = selectors.ordersFor(store.get()).find((o) => o.id === (button.dataset.advance || button.dataset.cancel));

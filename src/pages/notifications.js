@@ -12,7 +12,7 @@ const view = { filter: "all" };
 const FILTERS = [
   ["all", "All activity"],
   ["unread", "Unread"],
-  ["AI ALERT", "AI alerts"],
+  ["AI ALERT", "Alerts"],
   ["SHORTAGE", "Shortages"],
   ["MARKETPLACE", "Marketplace"],
   ["ORDER", "Orders"],
@@ -46,7 +46,7 @@ function notificationRow(notification) {
   const time = agoFromMins(mins);
   return `<button class="notif notif-page ${notification.read ? "" : "unread"}" type="button" data-notif="${esc(notification.id)}" aria-label="${notification.read ? "Read notification:" : "Mark as read:"} ${esc(notification.title)}">
     <span class="n-icon" style="background:${tone[0]};color:${tone[1]}">${icon(tone[2], 15)}</span>
-    <span class="flex-1" style="min-width:0;text-align:left"><span class="row gap-8"><span class="n-kind">${esc(notification.kind)}</span><span class="badge ${priorityClass}" style="height:17px;font-size:9.5px">${esc(notification.prio)}</span></span><span class="n-title">${esc(notification.title)}</span><span class="n-body">${esc(notification.body)}</span></span>
+    <span class="flex-1" style="min-width:0;text-align:left"><span class="row gap-8"><span class="n-kind">${esc(notification.kind === "AI ALERT" ? "Alert" : notification.kind[0] + notification.kind.slice(1).toLowerCase())}</span><span class="badge ${priorityClass}" style="height:20px;font-size:12px">${esc(notification.prio)}</span></span><span class="n-title">${esc(notification.title)}</span><span class="n-body">${esc(notification.body)}</span></span>
     <span class="col gap-6" style="align-items:flex-end;flex:none"><span class="n-time">${time}</span>${notification.read ? "" : '<span class="n-unread-dot"></span>'}</span>
   </button>`;
 }
@@ -57,7 +57,7 @@ function activityStream(notifications) {
       icon: "bell",
       title: view.filter === "unread" ? "You’re all caught up" : "Nothing here yet",
       sub: view.filter === "unread"
-        ? "New AI alerts, marketplace movement and pickup updates will appear here."
+        ? "New Alerts, marketplace movement and pickup updates will appear here."
         : "OverByte will keep this feed updated as your inventory and marketplace activity changes.",
     });
   }
@@ -71,9 +71,9 @@ export function render() {
   const notifications = filteredNotifications();
 
   return `
-    ${pageHead("Notifications", "AI signals, marketplace movement and operational updates in one place", `
+    ${pageHead("Notifications", "Orders, warnings and offers in one place.", `
       <div class="row gap-10 wrap">
-        <span class="tb-live">${unread} UNREAD</span>
+        <span class="tb-live">${unread} unread</span>
         <button class="btn btn-secondary btn-sm" id="mark-all-read" ${unread ? "" : "disabled"}>${icon("check", 13)}Mark all read</button>
       </div>`)}
 
@@ -83,7 +83,7 @@ export function render() {
       <div class="span-6 card ai-panel" style="padding:18px"><div class="row gap-10"><span class="pulse-dot violet"></span><div><div class="t-sm" style="font-weight:580">OverByte is prioritizing by impact</div><div class="t-xs muted" style="margin-top:3px">Critical expiry and shortage signals are surfaced before routine marketplace updates.</div></div></div></div>
     </div>
 
-    <div class="settings-layout" style="grid-template-columns:220px minmax(0,1fr)">
+    <div class="settings-layout notif-layout">
       <aside class="settings-nav card" style="padding:8px">
         ${FILTERS.map(([id, label]) => {
           const count = id === "all" ? all.length : id === "unread" ? unread : all.filter((n) => n.kind === id).length;

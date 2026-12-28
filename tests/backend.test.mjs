@@ -338,7 +338,8 @@ test('seller pickup transfers inventory exactly once, preserves expiry and updat
   const { order } = await purchase(buyer, listing);
   assert.equal((await buyer.post(`/api/orders/${order.id}/advance`)).status, 403);
   assert.equal(inventoryOf(await buyer.getState()).reduce((sum, i) => sum + i.qty, 0), 8);
-  const advances = await Promise.all([seller.post(`/api/orders/${order.id}/advance`), seller.post(`/api/orders/${order.id}/advance`)]);
+  const { code } = orderOf(await buyer.getState(), order.id);
+  const advances = await Promise.all([seller.post(`/api/orders/${order.id}/advance`, { code }), seller.post(`/api/orders/${order.id}/advance`, { code })]);
   assert.ok(advances.every((r) => r.status === 200), JSON.stringify(advances.map((r) => r.body)));
   assert.equal((await seller.post(`/api/orders/${order.id}/advance`)).status, 200);
   const sellerState = await seller.getState(), buyerState = await buyer.getState();

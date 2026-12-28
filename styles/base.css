@@ -1,7 +1,7 @@
 /* ============================================================
    OVERBYTE — Design tokens & base
-   Dark "AI infrastructure" language: Stripe × Linear density,
-   violet intelligence accent, mono-spaced data figures.
+   "Pour": food is liquid in a jar. Warm paper, one green, big type.
+   Whatever moves on screen is a real quantity moving.
    ============================================================ */
 
 @font-face {
@@ -20,69 +20,71 @@
 }
 
 :root {
-  /* Surfaces */
-  --background: #08090d;
-  --background-raised: #0b0d12;
-  --surface: #0e1016;
-  --surface-secondary: #13161d;
-  --surface-tertiary: #191d26;
-  --surface-hover: #1b202b;
-  --surface-inverse: #f2f4f8;
+  /* Surfaces: warm paper, white cards */
+  --background: #f7f5ef;
+  --background-raised: #fbfaf6;
+  --surface: #ffffff;
+  --surface-secondary: #f9f8f3;
+  --surface-tertiary: #efede4;
+  --surface-hover: #e8e5da;
+  --surface-inverse: #17231b;
 
   /* Borders */
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.12);
-  --border-focus: rgba(134, 122, 255, 0.55);
+  --border: rgba(23, 35, 27, 0.1);
+  --border-strong: rgba(23, 35, 27, 0.2);
+  --border-focus: rgba(31, 122, 77, 0.75);
 
-  /* Brand / AI */
-  --primary: #8577ff;
-  --primary-strong: #9a8fff;
-  --primary-hover: #948bff;
-  --primary-dim: rgba(133, 119, 255, 0.14);
-  --primary-glow: rgba(133, 119, 255, 0.35);
-  --accent: #22d3ee;              /* data / cyan */
-  --accent-dim: rgba(34, 211, 238, 0.12);
+  /* One green: what you can press, and what is saved */
+  --primary: #1f7a4d;
+  --primary-strong: #19653f;
+  --primary-hover: #19653f;
+  --primary-dim: #e3f0e6;
+  --primary-glow: rgba(31, 122, 77, 0.25);
+  --accent: #2b6680;
+  --accent-dim: #e3edf1;
+  --liquid: #58b27c;
+  --liquid-deep: #2f8f5b;
 
   /* Semantic */
-  --success: #34d399;
-  --success-dim: rgba(52, 211, 153, 0.13);
-  --warning: #f5a524;
-  --warning-dim: rgba(245, 165, 36, 0.13);
-  --danger: #f0564a;
-  --danger-dim: rgba(240, 86, 74, 0.14);
-  --info: #5eb1ff;
-  --info-dim: rgba(94, 177, 255, 0.12);
+  --success: #1f7a4d;
+  --success-dim: #e3f0e6;
+  --warning: #8a5300;
+  --warning-dim: #fbeed3;
+  --danger: #b2362a;
+  --danger-dim: #fbe6e2;
+  --info: #2b6680;
+  --info-dim: #e3edf1;
 
   /* Text */
-  --text-primary: #eef1f7;
-  --text-secondary: #a2abbd;
-  --text-muted: #667083;
-  --text-faint: #454e60;
+  --text-primary: #17231b;
+  --text-secondary: #4a564e;
+  --text-muted: #5f6a62;
+  --text-faint: #6f7971;
 
   /* Charts */
-  --chart-1: #8577ff;
-  --chart-2: #22d3ee;
-  --chart-3: #34d399;
-  --chart-4: #f5a524;
-  --chart-5: #f0564a;
-  --chart-grid: rgba(255, 255, 255, 0.05);
+  --chart-1: #1f7a4d;
+  --chart-2: #d98a2b;
+  --chart-3: #2b6680;
+  --chart-4: #8a5300;
+  --chart-5: #b2362a;
+  --chart-grid: rgba(23, 35, 27, 0.08);
 
   /* Geometry */
   --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
   --radius-full: 999px;
 
   /* Elevation */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.03);
-  --shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
-  --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --shadow-glow: 0 0 0 1px rgba(133, 119, 255, 0.25), 0 8px 32px -8px var(--primary-glow);
+  --shadow-sm: 0 1px 2px rgba(23,35,27,0.112), 0 0 0 1px rgba(23,35,27,0.03);
+  --shadow-md: 0 8px 24px -6px rgba(23,35,27,0.154), 0 0 0 1px rgba(23,35,27,0.05);
+  --shadow-lg: 0 24px 64px -16px rgba(23,35,27,0.196), 0 0 0 1px rgba(23,35,27,0.06);
+  --shadow-glow: 0 0 0 1px rgba(31,122,77,0.25), 0 8px 32px -8px var(--primary-glow);
 
   /* Layout */
-  --sidebar-w: 250px;
+  --sidebar-w: 232px;
   --sidebar-w-compact: 76px;
   --topbar-h: 64px;
   --content-x: 32px;
@@ -90,7 +92,7 @@
 
   /* Type */
   --font-sans: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --font-mono: var(--font-sans);
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -108,8 +110,8 @@ body {
   background: var(--background);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.55;
   letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -122,7 +124,7 @@ a { color: inherit; text-decoration: none; }
 h1, h2, h3, h4, h5, p { margin: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 table { border-collapse: collapse; width: 100%; }
-::selection { background: rgba(133, 119, 255, 0.35); }
+::selection { background: rgba(31,122,77,0.35); }
 
 :focus-visible {
   outline: 2px solid var(--border-focus);
@@ -131,33 +133,31 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 /* Scrollbars */
-* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.14) transparent; }
+* { scrollbar-width: thin; scrollbar-color: rgba(23,35,27,0.14) transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 99px; }
-*::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+*::-webkit-scrollbar-thumb { background: rgba(23,35,27,0.12); border-radius: 99px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(23,35,27,0.2); }
 *::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- Typography helpers ---------- */
 .t-display {
   font-size: 42px; font-weight: 640; letter-spacing: -0.033em; line-height: 1.08;
 }
-.t-h1 { font-size: 24px; font-weight: 640; letter-spacing: -0.024em; line-height: 1.2; }
+.t-h1 { font-size: clamp(28px, 3.4vw, 40px); font-weight: 680; letter-spacing: -0.035em; line-height: 1.08; }
 .t-h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.018em; }
 .t-h3 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-.t-body { font-size: 14px; color: var(--text-secondary); }
+.t-body { font-size: 15px; color: var(--text-secondary); }
 .t-sm { font-size: 13px; }
 .t-xs { font-size: 12px; }
 .t-cap {
-  font-size: 11px; font-weight: 620; letter-spacing: 0.09em;
-  text-transform: uppercase; color: var(--text-muted);
+  font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: var(--text-muted);
 }
 .t-num { font-family: var(--font-mono); font-weight: 550; letter-spacing: -0.03em; }
-.t-num-lg { font-family: var(--font-mono); font-weight: 600; letter-spacing: -0.04em; font-size: 26px; }
+.t-num-lg { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -0.04em; font-size: 26px; }
 .muted { color: var(--text-muted); }
 .secondary { color: var(--text-secondary); }
 .grad-text {
-  background: linear-gradient(92deg, #fff 20%, var(--primary-strong) 75%, var(--accent) 105%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  color: var(--primary);
 }
 
 /* ---------- Utilities ---------- */
@@ -165,7 +165,7 @@ table { border-collapse: collapse; width: 100%; }
 .row-between { display: flex; align-items: center; justify-content: space-between; }
 .col { display: flex; flex-direction: column; }
 .gap-4 { gap: 4px; } .gap-6 { gap: 6px; } .gap-8 { gap: 8px; } .gap-10 { gap: 10px; }
-.gap-12 { gap: 12px; } .gap-16 { gap: 16px; } .gap-20 { gap: 20px; } .gap-24 { gap: 24px; }
+.gap-12 { gap: 12px; } .gap-14 { gap: 14px; } .gap-16 { gap: 16px; } .gap-20 { gap: 20px; } .gap-24 { gap: 24px; }
 .flex-1 { flex: 1; min-width: 0; }
 .wrap { flex-wrap: wrap; }
 .mt-8 { margin-top: 8px; } .mt-12 { margin-top: 12px; } .mt-16 { margin-top: 16px; }
@@ -176,7 +176,8 @@ table { border-collapse: collapse; width: 100%; }
 
 /* Page scaffolding */
 .page { animation: pageIn var(--t-med) var(--ease-out) both; max-width: 1460px; }
-@keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Never starts invisible: a slow computer must still show the page at once. */
+@keyframes pageIn { from { opacity: 0.6; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .page-head .sub { margin-top: 4px; }
 .page-grid { display: grid; gap: 20px; }
@@ -191,24 +192,24 @@ table { border-collapse: collapse; width: 100%; }
 /* AI visual language */
 .ai-chip {
   display: inline-flex; align-items: center; gap: 6px;
-  font-size: 11px; font-weight: 640; letter-spacing: 0.08em; text-transform: uppercase;
+  font-size: 12.5px; font-weight: 600;
   color: var(--primary-strong);
   background: var(--primary-dim);
-  border: 1px solid rgba(133, 119, 255, 0.28);
+  border: 1px solid rgba(31,122,77,0.28);
   border-radius: var(--radius-full);
   padding: 3px 10px 3px 8px;
 }
 .ai-panel {
   position: relative;
   background:
-    radial-gradient(120% 140% at 85% -20%, rgba(133, 119, 255, 0.13), transparent 55%),
+    radial-gradient(120% 140% at 85% -20%, rgba(31,122,77,0.13), transparent 55%),
     var(--surface);
-  border: 1px solid rgba(133, 119, 255, 0.22);
+  border: 1px solid rgba(31,122,77,0.22);
   border-radius: var(--radius-lg);
 }
 .ai-panel::before {
   content: ""; position: absolute; inset: 0 0 auto 0; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(133, 119, 255, 0.55), transparent);
+  background: linear-gradient(90deg, transparent, rgba(31,122,77,0.55), transparent);
 }
 
 /* Live pulse dot */
@@ -227,3 +228,6 @@ table { border-collapse: collapse; width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Icons placed inside a line of text sit beside it, not above it. */
+.tab > svg, .t-xs > svg, .t-xs > span > svg { display: inline-block; vertical-align: -2px; margin-right: 4px; }

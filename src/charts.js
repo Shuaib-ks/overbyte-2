@@ -20,8 +20,8 @@ function ensureStyle() {
     .ch-bar { transform-box: fill-box; transform-origin: bottom; animation: chRise .7s cubic-bezier(.22,1,.36,1) both; }
     @keyframes chRise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
     .ch-dot { opacity: 0; animation: chFade .4s .8s ease forwards; }
-    .ch-txt { font-family: var(--font-mono); font-size: 10px; fill: #667083; }
-    .ch-txt.strong { fill: #a2abbd; font-weight: 600; }
+    .ch-txt { font-family: var(--font-mono); font-size: 11px; fill: #5f6a62; }
+    .ch-txt.strong { fill: #4a564e; font-weight: 600; }
     .ch-flow { stroke-dasharray: 6 8; animation: chFlow 1.4s linear infinite; }
     @keyframes chFlow { to { stroke-dashoffset: -14; } }
     .ch-node-pulse { animation: chPulse 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -33,7 +33,7 @@ function ensureStyle() {
 let uidc = 0;
 
 /* ---------------- Ring gauge ---------------- */
-export function ringGauge({ value, size = 148, stroke = 11, color = "#8577ff", track = "rgba(255,255,255,.07)", label = "", sub = "", showValue = true, fs = 30 }) {
+export function ringGauge({ value, size = 148, stroke = 11, color = "#1f7a4d", track = "rgba(23,35,27,.07)", label = "", sub = "", showValue = true, fs = 30 }) {
   ensureStyle();
   const r = (size - stroke) / 2 - 6;
   const c = 2 * Math.PI * r;
@@ -51,9 +51,9 @@ export function ringGauge({ value, size = 148, stroke = 11, color = "#8577ff", t
       <animate attributeName="stroke-dashoffset" from="${c}" to="${(c * (100 - v)) / 100}" dur="1.2s" fill="freeze" calcMode="spline" keySplines="0.22 1 0.36 1"/>
     </circle>
     <style>@keyframes rgIn { to { stroke-dashoffset: ${(c * (100 - v)) / 100}; } }</style>
-    ${showValue ? `<text x="50%" y="${sub ? "48%" : "52%"}" text-anchor="middle" dominant-baseline="central"
-      style="font-family:var(--font-mono);font-size:${fs}px;font-weight:640;letter-spacing:-0.03em;fill:#eef1f7">${Math.round(v)}%</text>` : ""}
-    ${sub ? `<text x="50%" y="63%" text-anchor="middle" style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;fill:#667083;font-weight:600">${esc(sub)}</text>` : ""}
+    ${showValue ? `<text x="50%" y="${sub ? "46%" : "52%"}" text-anchor="middle" dominant-baseline="central"
+      style="font-family:var(--font-mono);font-size:${fs}px;font-weight:640;letter-spacing:-0.03em;fill:#17231b">${Math.round(v)}%</text>` : ""}
+    ${sub ? `<text x="50%" y="66%" text-anchor="middle" style="font-size:10.5px;fill:#5f6a62;font-weight:600">${esc(sub)}</text>` : ""}
   </svg>`;
 }
 
@@ -81,7 +81,7 @@ export function lineChart({ series, height = 220, yFmt = (v) => fmtNum(v), xTick
   for (let t = 0; t <= ticks; t++) {
     const v = min + ((max - min) * t) / ticks;
     const y = Y(v);
-    grid += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" stroke="rgba(255,255,255,.05)" stroke-width="1"/>`;
+    grid += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" stroke="rgba(23,35,27,.05)" stroke-width="1"/>`;
     yLabels += `<text x="${pl - 10}" y="${y + 3}" text-anchor="end" class="ch-txt">${esc(yFmt(v))}</text>`;
   }
   let xLabels = "";
@@ -105,7 +105,7 @@ export function lineChart({ series, height = 220, yFmt = (v) => fmtNum(v), xTick
     if (s.dashed) { /* dashed uses CSS pattern, not draw animation */ }
     if (s.points !== undefined && s.markers !== false && s.points.length <= 16) {
       body += s.points.map((p, i) =>
-        `<circle class="ch-dot" cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="3" fill="${s.color}" stroke="#0e1016" stroke-width="1.5"><title>${esc(s.name)}: ${esc(p.y)}</title></circle>`).join("");
+        `<circle class="ch-dot" cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="3" fill="${s.color}" stroke="#ffffff" stroke-width="1.5"><title>${esc(s.name)}: ${esc(p.y)}</title></circle>`).join("");
     }
     // last value flag
     const lp = s.points[s.points.length - 1];
@@ -119,7 +119,7 @@ export function lineChart({ series, height = 220, yFmt = (v) => fmtNum(v), xTick
 }
 
 /* ---------------- Grouped bar chart ---------------- */
-export function barChart({ data, height = 220, yFmt = (v) => fmtNum(v), seriesNames = [], colors = ["#8577ff", "#22d3ee"] }) {
+export function barChart({ data, height = 220, yFmt = (v) => fmtNum(v), seriesNames = [], colors = ["#1f7a4d", "#d98a2b"] }) {
   ensureStyle();
   const W = 720, H = height, pl = 52, pr = 14, pt = 14, pb = 30;
   if (!data?.length) return `<div class="t-xs muted">No observations yet.</div>`;
@@ -129,7 +129,7 @@ export function barChart({ data, height = 220, yFmt = (v) => fmtNum(v), seriesNa
   let grid = "", yLabels = "";
   for (let t = 0; t <= 4; t++) {
     const v = (max * t) / 4, y = Y(v);
-    grid += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" stroke="rgba(255,255,255,.05)"/>`;
+    grid += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" stroke="rgba(23,35,27,.05)"/>`;
     yLabels += `<text x="${pl - 10}" y="${y + 3}" text-anchor="end" class="ch-txt">${esc(yFmt(v))}</text>`;
   }
   let bars = "";
@@ -149,7 +149,7 @@ export function barChart({ data, height = 220, yFmt = (v) => fmtNum(v), seriesNa
 }
 
 /* ---------------- Sparkline ---------------- */
-export function sparkline(points, color = "#8577ff", w = 92, h = 30, area = true) {
+export function sparkline(points, color = "#1f7a4d", w = 92, h = 30, area = true) {
   ensureStyle();
   if (!points?.length) return "";
   const max = Math.max(...points), min = Math.min(...points);
@@ -182,8 +182,8 @@ export function donut(slices, size = 130, thickness = 14, centerLabel = "", cent
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
     ${segs}
     <text x="50%" y="${centerSub ? "47%" : "50%"}" text-anchor="middle" dominant-baseline="central"
-      style="font-family:var(--font-mono);font-size:16px;font-weight:640;fill:#eef1f7;letter-spacing:-.03em">${esc(centerLabel)}</text>
-    ${centerSub ? `<text x="50%" y="62%" text-anchor="middle" style="font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;fill:#667083;font-weight:600">${esc(centerSub)}</text>` : ""}
+      style="font-family:var(--font-mono);font-size:16px;font-weight:640;fill:#17231b;letter-spacing:-.03em">${esc(centerLabel)}</text>
+    ${centerSub ? `<text x="50%" y="62%" text-anchor="middle" style="font-size:9.5px;fill:#5f6a62;font-weight:600">${esc(centerSub)}</text>` : ""}
   </svg>`;
 }
 
@@ -192,7 +192,7 @@ export function donut(slices, size = 130, thickness = 14, centerLabel = "", cent
  * Shows projected inventory vs cumulative expected demand, with expiry
  * marker and shaded predicted-surplus zone.
  */
-export function depletionChart({ stock, demandTotal, hours = 48, expiryH, color = "#8577ff", demandColor = "#22d3ee" }) {
+export function depletionChart({ stock, demandTotal, hours = 48, expiryH, color = "#1f7a4d", demandColor = "#d98a2b" }) {
   ensureStyle();
   const W = 720, H = 260, pl = 52, pr = 20, pt = 18, pb = 32;
   // consumption rate curve: meal-time bumps (hours 7-10, 12-15, 19-22 heavier)
@@ -223,7 +223,7 @@ export function depletionChart({ stock, demandTotal, hours = 48, expiryH, color 
   let grid = "", yLabels = "";
   for (let t = 0; t <= 4; t++) {
     const v = (maxY * t) / 4, y = Y(v);
-    grid += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" stroke="rgba(255,255,255,.05)"/>`;
+    grid += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" stroke="rgba(23,35,27,.05)"/>`;
     yLabels += `<text x="${pl - 10}" y="${y + 3}" text-anchor="end" class="ch-txt">${fmtNum(v, v < 10 && v % 1 ? 1 : 0)} kg</text>`;
   }
   let xLabels = "";
@@ -240,11 +240,11 @@ export function depletionChart({ stock, demandTotal, hours = 48, expiryH, color 
     </defs>
     ${grid}${yLabels}
     <path d="${dStock} L${X(hours)} ${Y(0)} L${X(0)} ${Y(0)} Z" fill="url(#${id})" class="ch-area"/>
-    <path d="${dZone}" fill="rgba(133,119,255,.10)" stroke="none" class="ch-area"/>
+    <path d="${dZone}" fill="rgba(31,122,77,.10)" stroke="none" class="ch-area"/>
     <path class="ch-line" d="${dDemand}" fill="none" stroke="${demandColor}" stroke-width="1.8" stroke-dasharray="5 5" opacity=".9"/>
     <path class="ch-line" d="${dStock}" fill="none" stroke="${color}" stroke-width="2.4" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" stroke-linecap="round"/>
-    <line x1="${ex}" y1="${pt}" x2="${ex}" y2="${H - pb}" stroke="#f0564a" stroke-width="1.4" stroke-dasharray="4 4" opacity=".8"/>
-    <text x="${ex}" y="${pt + 2}" dy="-4" text-anchor="middle" style="font-family:var(--font-mono);font-size:10px;font-weight:600;fill:#f0564a">EXPIRY</text>
+    <line x1="${ex}" y1="${pt}" x2="${ex}" y2="${H - pb}" stroke="#b2362a" stroke-width="1.4" stroke-dasharray="4 4" opacity=".8"/>
+    <text x="${ex}" y="${pt + 2}" dy="-4" text-anchor="middle" style="font-family:var(--font-mono);font-size:10px;font-weight:600;fill:#b2362a">EXPIRY</text>
     <circle class="ch-dot" cx="${X(0)}" cy="${Y(stock)}" r="3.5" fill="${color}"/>
     ${xLabels}
   </svg>`;
@@ -257,10 +257,10 @@ export function flowNetwork() {
   const node = (x, y, label, sub, color) => `
     <g transform="translate(${x} ${y})">
       <circle class="ch-node-pulse" r="30" fill="none" stroke="${color}" stroke-width="1.5"/>
-      <circle r="26" fill="#0e1016" stroke="${color}" stroke-width="1.5"/>
+      <circle r="26" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
       <circle r="5" fill="${color}"/>
-      <text y="46" text-anchor="middle" style="font-size:12.5px;font-weight:600;fill:#eef1f7">${label}</text>
-      <text y="62" text-anchor="middle" style="font-size:10px;fill:#667083">${esc(sub)}</text>
+      <text y="46" text-anchor="middle" style="font-size:12.5px;font-weight:600;fill:#17231b">${label}</text>
+      <text y="62" text-anchor="middle" style="font-size:10px;fill:#5f6a62">${esc(sub)}</text>
     </g>`;
   const link = (x1, y1, x2, y2, color, dur) => `
     <line class="ch-flow" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="1.8" opacity=".8">
@@ -270,25 +270,25 @@ export function flowNetwork() {
   return `<div class="net-canvas"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="OverByte surplus matching network">
     <defs>
       <radialGradient id="fnGlow" cx="50%" cy="42%" r="55%">
-        <stop offset="0%" stop-color="rgba(133,119,255,.14)"/><stop offset="100%" stop-color="rgba(133,119,255,0)"/>
+        <stop offset="0%" stop-color="rgba(31,122,77,.14)"/><stop offset="100%" stop-color="rgba(31,122,77,0)"/>
       </radialGradient>
     </defs>
     <rect width="${W}" height="${H}" fill="url(#fnGlow)"/>
-    <text x="${W / 2}" y="205" text-anchor="middle" style="font-family:var(--font-mono);font-size:12px;letter-spacing:.28em;fill:#8577ff;font-weight:600">OVERBYTE AI</text>
-    <text x="${W / 2}" y="226" text-anchor="middle" style="font-size:11px;fill:#667083">detects surplus · matches demand</text>
+    <text x="${W / 2}" y="205" text-anchor="middle" style="font-family:var(--font-mono);font-size:12px;letter-spacing:.28em;fill:#1f7a4d;font-weight:600">OVERBYTE AI</text>
+    <text x="${W / 2}" y="226" text-anchor="middle" style="font-size:11px;fill:#5f6a62">detects surplus · matches demand</text>
     <g>
-      ${link(210, 120, 385, 165, "#8577ff", 1.6)}
-      ${link(210, 300, 385, 260, "#22d3ee", 2.1)}
-      ${link(575, 165, 750, 120, "#34d399", 1.9)}
-      ${link(575, 260, 750, 300, "#f5a524", 1.5)}
+      ${link(210, 120, 385, 165, "#1f7a4d", 1.6)}
+      ${link(210, 300, 385, 260, "#d98a2b", 2.1)}
+      ${link(575, 165, 750, 120, "#1f7a4d", 1.9)}
+      ${link(575, 260, 750, 300, "#d98a2b", 1.5)}
     </g>
-    ${node(165, 120, "GreenFork Kitchen", "SURPLUS · 12 kg chicken", "#8577ff")}
-    ${node(165, 300, "Urban Crumb Bakery", "SURPLUS · 40 croissants", "#22d3ee")}
-    ${node(795, 120, "Harvest Table", "NEED · 12 kg chicken", "#34d399")}
-    ${node(795, 300, "Daily Grind Café", "NEED · 18 croissants", "#f5a524")}
+    ${node(165, 120, "GreenFork Kitchen", "SURPLUS · 12 kg chicken", "#1f7a4d")}
+    ${node(165, 300, "Urban Crumb Bakery", "SURPLUS · 40 croissants", "#d98a2b")}
+    ${node(795, 120, "Harvest Table", "NEED · 12 kg chicken", "#1f7a4d")}
+    ${node(795, 300, "Daily Grind Café", "NEED · 18 croissants", "#d98a2b")}
     <g transform="translate(${W / 2} ${H / 2 + 24})">
-      <circle r="34" fill="#0e1016" stroke="rgba(133,119,255,.5)" stroke-width="1.5"/>
-      <circle class="ch-node-pulse" r="34" fill="none" stroke="#8577ff" stroke-width="1.5"/>
+      <circle r="34" fill="#ffffff" stroke="rgba(31,122,77,.5)" stroke-width="1.5"/>
+      <circle class="ch-node-pulse" r="34" fill="none" stroke="#1f7a4d" stroke-width="1.5"/>
       <text text-anchor="middle" dominant-baseline="central" style="font-family:var(--font-mono);font-size:13px;font-weight:640;fill:#cdc9ff">AI</text>
     </g>
   </svg></div>`;

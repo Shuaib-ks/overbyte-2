@@ -13,6 +13,34 @@ Keep the server running while using the app. The default server accepts local co
 
 The database is `data/overbyte.sqlite`; restarting the server or closing the browser does not erase accounts or inventory. Back up this file while the server is stopped. Do not replace it with the separate `data/ui-verification.sqlite` used during development checks. No sample users are added to the main database.
 
+### Offline demo
+
+`npm run demo` rebuilds `data/demo.sqlite` with fictional businesses. http://localhost:3000 shows two kitchens side by side and http://localhost:3000/bowls shows a kitchen beside a customer, all signed in, with a **Start over** button. It also uses ports 3001 to 3003. Only this local demo allows the app to be framed. It never opens the normal or hosted database. Pitch notes: [docs/sparkathon-pitch.md](docs/sparkathon-pitch.md).
+
+## Works without a POS
+
+Inventory, sales, stock corrections and forecasts use only OverByte’s own database. No POS connector exists. `tests/standalone.test.mjs` covers manual use, and a simulated till posting receipts to `/api/sales` with `idempotencyKey`, then disconnecting. A future connector must stay optional.
+
+## Tomorrow’s List
+
+Shows what a kitchen is forecast to run short of, then fills it from surplus within 25 km before suggesting a fresh purchase. Offers whose pickup would emit more than it saves are skipped. Shared needs show product, quantity and distance only, and expire after 24 hours. The seller must enter the buyer’s 4-digit code to complete a pickup.
+
+## Bowls (business to customer)
+
+A kitchen cooks stock into bowls at **Bowls**; the ingredients leave its inventory. Anyone can open `#/eat`, reserve up to six without an account, and collect with a 4-digit code. Payment is at the counter. The guest's key stays on their device and only its hash is stored. First names are cleared after seven days, the next time someone reserves. Kitchens must state the diet type and allergens, and are responsible for their own food licence.
+
+## Helper
+
+The tomato button answers questions about the app and brainstorms ways to waste less. Set `GEMINI_API_KEY` on the server (see `.env.example`) to use Google Gemini; without it, or if Gemini is slow, a built-in guide answers. Gemini receives the question, recent chat, and a short stock summary, never business names, contacts, places or pickup codes. The key never reaches the browser.
+
+## Did you know
+
+`src/spark.js` holds the water facts and "what if" ideas shown while loading, while the helper thinks, and on Today. Amounts are calculated from Poore & Nemecek (2018) via Our World in Data. The first opening in a tab stays up to 3 seconds, a tap skips it, and later loads never wait.
+
+## Net carbon
+
+`src/carbon.js` estimates food emissions from published global averages and subtracts a return diesel-van trip. Unknown foods, pieces and packs are reported as unmeasured. Totals count orders only after pickup. Sources and assumptions are listed in that file and on the Net Zero Impact page.
+
 ## Working features
 
 - Signup, password-checked login, business onboarding, logout and expiring sessions.
@@ -85,6 +113,7 @@ Deployment configuration is included. New installations require a Vercel project
    | `TURSO_DATABASE_URL` | Your hosted database URL, such as `libsql://your-database-your-organization.turso.io` |
    | `TURSO_AUTH_TOKEN` | A write-capable authentication token for that database |
    | `CRON_SECRET` | A long, randomly generated secret, at least 32 characters |
+   | `GEMINI_API_KEY` | Optional. Turns on Gemini answers in the helper |
 
    Configure these for Production. Use a separate test database/token for Preview deployments so preview testing cannot alter production inventory. Never add these secrets to browser code or commit a populated `.env` file. `.env.example` contains placeholders only.
 4. Deploy with the included settings: install `npm ci`, build `npm run build`, output directory `public`. The root `api/index.mjs` function serves `/api/*`; the browser continues using the same UI and hash routes. Node functions and these settings are described in [Vercel's runtime documentation](https://vercel.com/docs/functions/runtimes/node-js) and [configuration reference](https://vercel.com/docs/project-configuration/vercel-json).

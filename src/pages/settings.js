@@ -2,10 +2,11 @@
 import { icon } from "../icons.js";
 import { selectors, actions, store } from "../store.js";
 import { pageHead, toast } from "../ui.js";
+import { currentLocation } from "../location.js";
 import { esc } from "../util.js";
 
 const view = { tab: "business" };
-const TABS = [["business", "Business profile", "building"], ["ai", "AI intelligence", "sparkles"], ["notifications", "Notifications", "bell"], ["sensors", "IoT & sensors", "cpu"]];
+const TABS = [["business", "Business profile", "building"], ["ai", "Forecast and tips", "sparkles"], ["notifications", "Notifications", "bell"], ["sensors", "Sensors", "cpu"]];
 const TYPES = ["Restaurant", "Grocery Store", "Bakery", "Hotel", "Café", "Distributor", "Other"];
 const formError = () => `<p data-form-error class="t-sm" role="alert" tabindex="-1" style="color:var(--danger)" hidden></p>`;
 
@@ -25,6 +26,7 @@ function businessPanel() {
         <div class="row gap-16 wrap"><div class="field flex-1"><label for="profile-location">Location</label><input class="input" id="profile-location" name="location" value="${esc(biz.loc)}" required maxlength="240"></div><div class="field flex-1"><label for="profile-owner">Primary contact</label><input class="input" id="profile-owner" name="owner" value="${esc(biz.owner)}" maxlength="120"></div></div>
         <div class="row gap-16 wrap"><div class="field flex-1"><label for="profile-email">Contact email</label><input class="input" type="email" id="profile-email" name="email" value="${esc(biz.email)}" maxlength="254"><span class="hint">Your sign-in email is ${esc(store.get().user?.email)}.</span></div><div class="field flex-1"><label for="profile-pickup">Pickup hours</label><input class="input" id="profile-pickup" name="pickup" placeholder="e.g. Monday–Saturday, 4–8 PM" value="${esc(biz.pickup)}" maxlength="200"></div></div>
         <div class="row gap-16 wrap"><div class="field flex-1"><label for="profile-lat">Approximate latitude (optional)</label><input class="input" id="profile-lat" name="latitude" type="number" min="-90" max="90" step="any" placeholder="e.g. 12.97" value="${esc(biz.lat ?? "")}"></div><div class="field flex-1"><label for="profile-lng">Approximate longitude (optional)</label><input class="input" id="profile-lng" name="longitude" type="number" min="-180" max="180" step="any" placeholder="e.g. 77.59" value="${esc(biz.lng ?? "")}"></div></div>
+        <div><button class="btn btn-secondary" type="button" id="profile-locate">${icon("mapPin", 14)}Use my location</button></div>
         <p class="hint">Set both coordinates to enable distance-based marketplace matching. Use the center of your area rather than a private address.</p>
         ${formError()}
         <div class="row" style="justify-content:flex-end"><button class="btn btn-primary" type="submit">${icon("check", 14)}Save profile</button></div>
@@ -109,6 +111,13 @@ async function saveForm(form, operation) {
 
 export function init(root) {
   root.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => { view.tab = button.dataset.tab; redraw(root); }));
+  root.querySelector("#profile-locate")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget, fields = root.querySelector("#profile-form").elements;
+    button.disabled = true;
+    try { const at = await currentLocation(); fields.latitude.value = at.lat; fields.longitude.value = at.lng; toast("Location found", "Press Save profile to keep it.", "success"); }
+    catch (cause) { toast("Location not found", esc(cause.message), "error"); }
+    finally { button.disabled = false; }
+  });
   root.querySelector("#profile-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.currentTarget;

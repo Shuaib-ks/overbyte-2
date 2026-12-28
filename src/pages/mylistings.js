@@ -1,4 +1,6 @@
 /* Seller listings, backed by account-owned records. */
+import { jar } from "../pour.js";
+import { mood, timeLeft } from "../talk.js";
 import { icon, foodArt } from "../icons.js";
 import { fmtINR, fmtNum, fmtShelf, esc } from "../util.js";
 import { selectors, actions, store } from "../store.js";
@@ -10,38 +12,33 @@ const money = (value) => Number(value).toLocaleString("en-IN", { style: "currenc
 
 function cards(list) {
   if (!list.length) return emptyState({
-    icon: "tag", title: state.tab === "All" ? "No listings yet" : `No ${state.tab.toLowerCase()} listings`,
-    sub: "Create a listing from available inventory, or review a surplus recommendation. Only listings you publish will appear on the marketplace.",
-    action: `<a class="btn btn-primary" href="#/app/surplus/new">${icon("plus", 14)}Create Surplus Listing</a>`,
+    icon: "tag", title: state.tab === "All" ? "No offers yet" : `No ${state.tab.toLowerCase()} offers`,
+    sub: "Pick something with no plans and offer it to kitchens nearby. Nothing goes out until you publish it.",
+    action: `<a class="btn btn-primary" href="#/app/surplus/new">${icon("plus", 14)}Offer food</a>`,
   });
   const orders = selectors.ordersFor(store.get()).filter((o) => o.seller === store.get().bizId);
-  return `<div class="page-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))">${list.map((l) => {
+  return `<div class="page-grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))">${list.map((l) => {
     const remaining = Number(l.qtyRemaining ?? l.qty);
     const listingOrders = orders.filter((o) => (o.listingId || o.listing) === l.id);
     const fulfilled = listingOrders.filter((o) => ["Picked up", "Completed"].includes(o.status)).reduce((sum, o) => sum + o.qty, 0);
     const reserved = listingOrders.filter((o) => !["Picked up", "Completed", "Cancelled"].includes(o.status)).reduce((sum, o) => sum + o.qty, 0);
     const canCancel = ["Active", "Reserved", "Draft"].includes(l.status);
-    return `<div class="card card-hover" style="padding:18px"><div class="row gap-12">
-      <div style="width:52px;height:52px;border-radius:12px;overflow:hidden;flex:none">${foodArt(l.product)}</div>
-      <div class="flex-1" style="min-width:0"><div class="row gap-8 wrap"><b>${esc(l.product)}</b>${statusBadge(l.status || "Active")}</div><div class="t-xs muted" style="margin-top:2px">${quantity(remaining)} ${esc(l.unit)} available of ${quantity(l.qty)} · ${money(l.price)}/${esc(l.unit)}</div></div>
-      <div class="t-num-lg" style="font-size:16px">${money(remaining * l.price)}</div></div>
-      <div class="row gap-14 wrap" style="margin-top:14px;font-size:11.5px;color:var(--text-muted)"><span>${icon("clock", 12)}${l.shelfHours > 0 ? `${fmtShelf(l.shelfHours)} until expiry` : "Expired"}</span><span>${icon("truck", 12)}${esc(l.pickup)}</span></div>
-      <div class="row gap-14 wrap t-xs secondary" style="margin-top:12px"><span>${quantity(reserved)} ${esc(l.unit)} awaiting pickup</span><span>${quantity(fulfilled)} ${esc(l.unit)} handed over</span></div>
-      <div class="progress" style="margin-top:12px" role="img" aria-label="${Math.round(fulfilled / Math.max(0.01, l.qty) * 100)} percent fulfilled"><i style="width:${Math.min(100, Math.round(fulfilled / Math.max(0.01, l.qty) * 100))}%;background:var(--success)"></i></div>
-      <div class="row gap-8 wrap" style="margin-top:14px"><a class="btn btn-secondary btn-sm" href="#/app/surplus/${encodeURIComponent(l.id)}">${icon("eye", 13)}View</a>${canCancel ? `<button class="btn btn-ghost btn-sm" data-cancel="${esc(l.id)}">${icon("trash", 13)}Cancel listing</button>` : ""}${reserved > 0 ? '<a class="btn btn-ghost btn-sm" href="#/app/orders?sales=1">Manage pickups</a>' : ""}</div>
-    </div>`;
+    return `<article class="mate"><div style="text-align:center">${jar({ key: `list-${l.id}`, value: remaining, max: l.qty, unit: l.unit, text: `${quantity(remaining)} of ${quantity(l.qty)} ${l.unit}`, label: remaining > 0 ? "still on offer" : "all taken", product: remaining > 0 ? l.product : "", feeling: mood(l.shelfHours), size: 118 })}</div>
+      <div class="mate-info" style="margin-top:14px"><b style="font-size:17px">${esc(l.product)}</b><span>${money(l.price)}/${esc(l.unit)}</span></div>
+      <p class="t-sm secondary" style="margin-bottom:14px">${reserved > 0 ? `<b style="color:var(--text-primary)">${quantity(reserved)} ${esc(l.unit)} waiting for pickup</b><br>` : ""}${fulfilled > 0 ? `${quantity(fulfilled)} ${esc(l.unit)} found a home<br>` : ""}${l.shelfHours > 0 ? `${timeLeft(l.shelfHours)} left` : "Past its date"}, ${esc(l.pickup)}</p>
+      ${reserved > 0 ? '<a class="btn btn-primary" href="#/app/orders?sales=1">See the pickup</a>' : `<a class="btn btn-secondary" href="#/app/surplus/${encodeURIComponent(l.id)}">View</a>`}${canCancel ? `<button class="btn btn-ghost" style="margin-top:6px" data-cancel="${esc(l.id)}">Stop offering</button>` : ""}</article>`;
   }).join("")}</div>`;
 }
 
 export function render() {
   const appState = store.get();
-  if (state.bizId !== appState.bizId) Object.assign(state, { tab: "Active", bizId: appState.bizId });
+  if (state.bizId !== appState.bizId) Object.assign(state, { tab: "All", bizId: appState.bizId });
   const all = selectors.myActiveListings(appState);
-  const tabs = ["Active", "Reserved", "Sold", "Expired", "Cancelled", "All"].map((name) => [name, name === "All" ? all.length : all.filter((l) => l.status === name).length]);
+  const tabs = ["All", "Active", "Reserved", "Sold", "Expired", "Cancelled"].map((name) => [name, name === "All" ? all.length : all.filter((l) => l.status === name).length]).filter(([name, count]) => count || name === "All" || name === state.tab);
   const list = state.tab === "All" ? all : all.filter((l) => (l.status || "Active") === state.tab);
   const revenue = selectors.ordersFor(appState).filter((o) => o.seller === appState.bizId && ["Picked up", "Completed"].includes(o.status)).reduce((sum, o) => sum + (o.total ?? o.qty * o.price), 0);
-  return `${pageHead("My Listings", `${all.length} listings · ${fmtINR(revenue)} handed over`, `<a class="btn btn-primary" href="#/app/surplus/new">${icon("plus", 14)}Create Listing</a>`)}
-    <div class="tabs" style="margin-bottom:18px;flex-wrap:wrap">${tabs.map(([name, count]) => `<button class="tab ${state.tab === name ? "active" : ""}" data-tab="${name}">${name}<span class="count">${count}</span></button>`).join("")}</div>${cards(list)}`;
+  return `${pageHead("My offers", `${all.length} ${all.length === 1 ? "offer" : "offers"} · ${fmtINR(revenue)} handed over`, `<a class="btn btn-primary" href="#/app/surplus/new">${icon("plus", 14)}Offer food</a>`)}
+    <div class="chips" role="group" aria-label="Show">${tabs.map(([name, count]) => `<button class="chip" data-tab="${name}" aria-pressed="${state.tab === name}">${name} <span>${count}</span></button>`).join("")}</div>${cards(list)}`;
 }
 
 export function init(root) {

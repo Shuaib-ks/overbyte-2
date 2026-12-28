@@ -1,6 +1,7 @@
 import {
   randomUUID,
   randomBytes,
+  randomInt,
   scryptSync,
   timingSafeEqual,
   createHash,
@@ -8,6 +9,7 @@ import {
 import { transaction } from "./database.mjs";
 import { weightedDailySales } from "./sales-forecast.mjs";
 import { readStateData } from "./state-data.mjs";
+import { kitchenView } from "./bowls.mjs";
 export const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 import {
   wasteRisk,
@@ -15,6 +17,8 @@ import {
   shortageOf,
   matchScore,
 } from "../src/engines.js";
+import { NEARBY_KM, needKey } from "../src/tomorrow.js";
+import { foodCarbon, toKg, tripCarbon } from "../src/carbon.js";
 const now = () => new Date().toISOString(),
   id = (p) => `${p}_${randomUUID()}`,
   round = (n) => Math.round(n * 100) / 100;
@@ -65,6 +69,7 @@ const email = (v) => {
   return e;
 };
 const hash = (t) => createHash("sha256").update(t).digest("hex");
+export const checks = { str, num, hash };
 const passwordHash = (p) => {
   if (typeof p !== "string" || p.length < 10 || p.length > 128)
     fail("Password must contain 10–128 characters.");
@@ -100,6 +105,7 @@ const expiry = (p, current) => {
     fail("Expiry must be a valid future date.");
   return new Date(t).toISOString();
 };
+const handoverCode = () => String(randomInt(10000)).padStart(4, "0");
 const hours = (t) => Math.max(0, (Date.parse(t) - Date.now()) / 3600000);
 const minutes = (t) =>
   Math.max(0, Math.floor((Date.now() - Date.parse(t)) / 60000));
@@ -113,6 +119,13 @@ const distance = (a, b) => {
       Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return round(6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)));
 };
+
+// An alert is already covered if it was raised for the same stock position at
+// this risk level or a higher one, so falling risk never alerts again.
+const alertCovered = (alert, matches) =>
+  [0, 1, 2]
+    .filter((level) => level >= alert.riskLevel)
+    .some((level) => matches(`${alert.position}|${level}`));
 
 export class Service {
   constructor(db) {
@@ -163,7 +176,8 @@ export class Service {
     try { return transaction(this.db, fn); }
     finally { this.transactionDepth--; }
   }
-  authAttempt(keys) {
+  /** Counts attempts per key over 15 minutes and refuses the ones above the limit. */
+  authAttempt(keys, { limit = 30, message = "Too many sign-in attempts. Try again in 15 minutes." } = {}) {
     const stamp = Date.now();
     const exceeded = this.tx(() => {
       this.run("DELETE FROM auth_attempts WHERE reset_at<=?", stamp);
@@ -177,14 +191,14 @@ export class Service {
         );
         if (
           this.one("SELECT attempts FROM auth_attempts WHERE key_hash=?", k)
-            .attempts > 30
+            .attempts > limit
         )
           blocked = true;
       }
       return blocked;
     });
     if (exceeded)
-      fail("Too many sign-in attempts. Try again in 15 minutes.", 429);
+      fail(message, 429);
   }
   settings(b) {
     return {
@@ -433,11 +447,13 @@ export class Service {
       if (delta === 0) fail("Enter a nonzero adjustment.");
       const kind = consume ? "consumption" : p.kind || "adjustment";
       if (
-        !["consumption", "adjustment", "received", "waste"].includes(kind) ||
+        !["consumption", "adjustment", "received", "waste", "donated", "composted"].includes(kind) ||
         (kind === "received" && delta < 0) ||
-        (kind === "waste" && delta > 0)
+        (["waste", "donated", "composted"].includes(kind) && delta > 0)
       )
         fail("Invalid stock movement.");
+      if (kind === "donated" && hours(i.expires_at) <= 0)
+        fail("Expired food cannot be donated. Compost it instead.");
       if (["pcs", "packs"].includes(i.unit) && delta % 1)
         fail("Piece and pack quantities must be whole numbers.");
       const next = round(i.qty + delta);
@@ -774,7 +790,17 @@ export class Service {
         "SELECT alert_id,fingerprint FROM alert_dismissals WHERE business_id=?",
         b,
       )).map((row) => [row.alert_id, row.fingerprint])),
+      soldByItem = new Map((data?.soldByItem ?? this.all(
+        "SELECT a.inventory_id,SUM(a.qty) n FROM inventory_sale_allocations a JOIN inventory i ON i.id=a.inventory_id WHERE i.business_id=? GROUP BY a.inventory_id",
+        b,
+      )).map((row) => [row.inventory_id, row.n])),
+      // Adding registered sales back gives a figure only non-sale changes move.
+      stockBeforeSales = (i) => round(i.qty + (soldByItem.get(i.id) || 0)),
+      productKey = (i) => `${i.product.toLowerCase()}|${i.unit}`,
+      productStock = new Map(),
       out = [];
+    for (const i of inv)
+      productStock.set(productKey(i), round((productStock.get(productKey(i)) || 0) + stockBeforeSales(i)));
     for (const i of inv) {
       const kinds = [];
       if (i.shelfHours <= 0 && i.qty > 0) kinds.push("expiry");
@@ -789,8 +815,13 @@ export class Service {
       }
       for (const kind of kinds) {
         const aid = `${kind}_${i.id}`,
-          fingerprint = `${kind}|${i.qty}|${i.demandSource}|${i.effectiveDailyDemand}|${i.reservedQty}|${i.risk.risk}|${kind === "shortage" ? (i.shortage?.qty ?? 0) : ""}`;
-        const dismissed = dismissals.get(aid) === fingerprint;
+          // Sales change stock and the sales average every time, so neither may
+          // identify an alert. Shortages span all batches of a product.
+          demandBasis = i.demandSource === "sales" ? "sales" : `${i.demandSource}|${i.effectiveDailyDemand}`,
+          position = `${kind}|${kind === "shortage" ? `${productStock.get(productKey(i))}|${i.incomingQty}` : stockBeforeSales(i)}|${demandBasis}|${i.reservedQty}`,
+          riskLevel = kind === "surplus" ? Math.max(0, ["low", "medium", "high"].indexOf(i.risk.risk)) : 0,
+          fingerprint = `${position}|${riskLevel}`;
+        const dismissed = alertCovered({ position, riskLevel }, (value) => dismissals.get(aid) === value);
         out.push({
           id: aid,
           biz: b,
@@ -814,6 +845,8 @@ export class Service {
           byLabel: i.shortage?.byLabel,
           status: dismissed ? "dismissed" : "pending",
           fingerprint,
+          position,
+          riskLevel,
           reasons: i.risk.factors,
           createdAt: i.updatedAt,
         });
@@ -840,7 +873,7 @@ export class Service {
     const existing = new Set(data.notificationKeys.map(row => row.event_key));
     const notifications = [];
     for (const a of pending) {
-      if (!settings.notifyAI || existing.has(eventKey(a))) continue;
+      if (!settings.notifyAI || alertCovered(a, (value) => existing.has(`${a.id}|${value}`))) continue;
       notifications.push({
         id: id("n"), business_id: b,
         kind: a.kind === "shortage" ? "SHORTAGE" : "AI ALERT",
@@ -1027,6 +1060,11 @@ export class Service {
         left > 0 ? "Active" : "Reserved",
         lid,
       );
+      this.run("INSERT INTO handovers(order_id,code,updated_at) VALUES(?,?,?)", oid, handoverCode(), now());
+      this.run(
+        "UPDATE needs SET qty=MAX(0,ROUND(qty-?,2)) WHERE business_id=? AND product_key=? AND unit=?",
+        qty, b, l.product.toLowerCase(), l.unit,
+      );
       this.notify(
         b,
         "ORDER",
@@ -1056,7 +1094,109 @@ export class Service {
     if (!o) fail("Order not found.", 404);
     return o;
   }
-  advanceOrder(b, oid) {
+  /** The buyer's code proves they were there. Wrong guesses are saved outside the handover transaction. */
+  checkHandover(b, oid, code) {
+    const o = this.orderFor(b, oid);
+    if (o.seller_id !== b) fail("Only the seller can confirm handover.", 403);
+    if (o.status !== "Ready for pickup") return;
+    const h = this.one("SELECT code,attempts FROM handovers WHERE order_id=?", oid);
+    if (!h) return; // Orders placed before codes existed.
+    if (h.attempts >= 5) fail("Too many wrong codes. Ask the buyer to make a new one.", 429);
+    if (String(code ?? "").trim() === h.code) return;
+    this.run("UPDATE handovers SET attempts=attempts+1 WHERE order_id=?", oid);
+    fail("That code does not match. Ask the buyer for the 4-digit pickup code.");
+  }
+  pickupStep(b, oid, p) {
+    return this.tx(() => {
+      const o = this.orderFor(b, oid);
+      if (o.buyer_id !== b) fail("Only the buyer can update the pickup.", 403);
+      if (o.status !== "Ready for pickup") fail("This pickup is already closed.", 409);
+      const h = this.one("SELECT stage FROM handovers WHERE order_id=?", oid);
+      if (!h) fail("This order was placed before pickup tracking was added.", 409);
+      if (p.newCode === true) {
+        this.run("UPDATE handovers SET code=?,attempts=0,updated_at=? WHERE order_id=?", handoverCode(), now(), oid);
+        return { id: oid };
+      }
+      const steps = ["", "On my way", "Arrived"], step = steps.indexOf(p.stage);
+      if (step < 1) fail("Choose a valid pickup step.");
+      if (step <= steps.indexOf(h.stage)) return { id: oid };
+      this.run("UPDATE handovers SET stage=?,updated_at=? WHERE order_id=?", p.stage, now(), oid);
+      this.notify(
+        o.seller_id, "ORDER",
+        p.stage === "Arrived" ? "Buyer has arrived" : "Buyer is on the way",
+        p.stage === "Arrived" ? "Ask for the 4-digit pickup code before handing over the food." : "Get the reserved food ready for pickup.",
+        "#/app/orders?sales=1", `pickup:${oid}:${step}`,
+      );
+      return { id: oid };
+    });
+  }
+  /** Save what this kitchen needs in the next 24 hours and tell nearby kitchens holding it, without naming the buyer. */
+  shareNeeds(b, p) {
+    if (!Array.isArray(p.items) || !p.items.length || p.items.length > 50) fail("Add between 1 and 50 items.");
+    const items = new Map();
+    for (const row of p.items) {
+      const product = str(row?.product, "Product"), unit = str(row?.unit, "Unit", 20);
+      if (!["kg", "g", "L", "ml", "pcs", "packs"].includes(unit)) fail("Choose a valid unit.");
+      const qty = num(row.qty, "Quantity", 0);
+      if (["pcs", "packs"].includes(unit) && qty % 1) fail("Piece and pack quantities must be whole numbers.");
+      items.set(needKey(product, unit), { product, unit, qty });
+    }
+    return this.tx(() => {
+      const rows = [...items.values()], stamp = now(), until = new Date(Date.now() + 86400000).toISOString();
+      this.run(
+        `INSERT INTO needs(business_id,product_key,unit,product,qty,created_at,expires_at) VALUES ${rows.map(() => "(?,?,?,?,?,?,?)").join(",")} ON CONFLICT(business_id,product_key,unit) DO UPDATE SET product=excluded.product,qty=excluded.qty,created_at=excluded.created_at,expires_at=excluded.expires_at`,
+        ...rows.flatMap((r) => [b, r.product.toLowerCase(), r.unit, r.product, r.qty, stamp, until]),
+      );
+      const wanted = rows.filter((r) => r.qty > 0);
+      if (!wanted.length) return { told: 0 };
+      const me = this.one("SELECT lat,lng FROM businesses WHERE id=?", b),
+        holders = me.lat == null ? [] : this.all(
+          `SELECT DISTINCT i.business_id,lower(i.product) product,i.unit,b.lat,b.lng,b.settings FROM inventory i JOIN businesses b ON b.id=i.business_id WHERE i.business_id<>? AND i.qty>0 AND i.expires_at>? AND b.lat IS NOT NULL AND lower(i.product) IN (${wanted.map(() => "?").join(",")})`,
+          b, stamp, ...wanted.map((r) => r.product.toLowerCase()),
+        ),
+        kitchens = new Map();
+      for (const h of holders) {
+        const need = wanted.find((r) => needKey(r.product, r.unit) === `${h.product}|${h.unit}`), km = distance(me, h);
+        if (!need || km > NEARBY_KM) continue;
+        const kitchen = kitchens.get(h.business_id) || { km, settings: h.settings, needs: [] };
+        kitchen.needs.push(`${need.qty} ${need.unit} ${need.product}`);
+        kitchens.set(h.business_id, kitchen);
+      }
+      const nearest = [...kitchens].sort((x, y) => x[1].km - y[1].km).slice(0, 20);
+      for (const [id, k] of nearest)
+        this.notify(
+          id, "MARKETPLACE", "A kitchen near you needs food you have",
+          `${k.needs.join(", ")} for the next 24 hours, about ${Math.max(1, Math.round(k.km))} km away. Offer it if you have spare.`,
+          "#/app/tomorrow", `need:${b}:${stamp.slice(0, 10)}`, "high", { ...defaults, ...JSON.parse(k.settings || "{}") },
+        );
+      return { told: nearest.length };
+    });
+  }
+  /** Other kitchens' needs that this one could fill, totalled so nobody is named. */
+  demandNearby(b, inv, needs, businessById) {
+    const me = businessById.get(b), out = new Map();
+    for (const need of needs) {
+      if (need.business_id === b || need.qty <= 0) continue;
+      const km = distance(me, businessById.get(need.business_id));
+      if (km == null || km > NEARBY_KM) continue;
+      const key = needKey(need.product, need.unit),
+        mine = inv.filter((i) => needKey(i.product, i.unit) === key && i.shelfHours > 0 && i.availableToList > 0);
+      if (!mine.length) continue;
+      const row = out.get(key) || {
+        product: mine[0].product, unit: need.unit, qty: 0, kitchens: 0, nearestKm: km,
+        itemId: [...mine].sort((x, y) => y.surplus.mid - x.surplus.mid)[0].id,
+        offered: mine.some((i) => i.reservedQty > 0),
+        spare: round(mine.reduce((sum, i) => sum + Math.min(i.surplus.mid, i.availableToList), 0)),
+      };
+      row.qty = round(row.qty + need.qty);
+      row.kitchens++;
+      row.nearestKm = Math.min(row.nearestKm, km);
+      out.set(key, row);
+    }
+    return [...out.values()].sort((x, y) => y.spare - x.spare);
+  }
+  advanceOrder(b, oid, p = {}) {
+    this.checkHandover(b, oid, p?.code);
     return this.tx(() => {
       const o = this.orderFor(b, oid);
       if (o.seller_id !== b) fail("Only the seller can confirm handover.", 403);
@@ -1145,6 +1285,11 @@ export class Service {
         oid,
       );
       const l = this.one("SELECT * FROM listings WHERE id=?", o.listing_id);
+      // Put the quantity back on the buyer's list if this order had reduced it.
+      this.run(
+        "UPDATE needs SET qty=ROUND(qty+?,2) WHERE business_id=? AND created_at<=? AND (product_key,unit)=(SELECT lower(product),unit FROM inventory WHERE id=?)",
+        o.qty, o.buyer_id, o.created_at, l.inventory_id,
+      );
       if (["Active", "Reserved"].includes(l.status) && hours(l.expires_at) > 0)
         this.run(
           "UPDATE listings SET remaining=?,status='Active' WHERE id=?",
@@ -1310,6 +1455,10 @@ export class Service {
       placedMins: minutes(o.created_at),
       pickedAt: o.picked_at,
       completedAt: o.completed_at,
+      pickupStage: o.stage || "",
+      hasCode: o.code != null,
+      // Only the buyer ever receives the code.
+      ...(o.buyer_id === b && o.status === "Ready for pickup" && o.code != null ? { code: o.code } : {}),
     };
   }
   analytics(b, orders, data = null) {
@@ -1393,6 +1542,37 @@ export class Service {
       createdRecent: ls.length,
     };
   }
+  /** All-time carbon result. Orders count at handover, for whichever side this business was on. */
+  impact(b, orders, outflows, businessById) {
+    const out = { food: 0, trips: 0, net: 0, lost: 0, soldKg: 0, boughtKg: 0, donatedKg: 0, compostedKg: 0, landfillKg: 0, divertedPct: null, unknownTrips: 0, unmeasured: 0 },
+      saved = new Map();
+    const keep = (row, carbon) => {
+      out.food += carbon;
+      saved.set(row.product, (saved.get(row.product) || 0) + carbon);
+    };
+    for (const o of orders.filter((row) => row.picked_at)) {
+      const carbon = foodCarbon(o), kg = toKg(o.qty, o.unit),
+        trip = tripCarbon(distance(businessById.get(o.buyer_id), businessById.get(o.seller_id)));
+      if (kg != null) out[o.seller_id === b ? "soldKg" : "boughtKg"] += kg;
+      if (trip == null) out.unknownTrips++;
+      else out.trips += trip;
+      if (carbon == null) out.unmeasured++;
+      else keep(o, carbon);
+    }
+    for (const row of outflows) {
+      const carbon = foodCarbon(row), kg = toKg(row.qty, row.unit);
+      if (kg != null) out[{ donated: "donatedKg", composted: "compostedKg", waste: "landfillKg" }[row.kind]] += kg;
+      if (carbon == null) out.unmeasured++;
+      else if (row.kind === "donated") keep(row, carbon);
+      else out.lost += carbon; // Compost avoids landfill but the food itself is still lost.
+    }
+    const diverted = out.soldKg + out.donatedKg + out.compostedKg, handled = diverted + out.landfillKg;
+    if (handled) out.divertedPct = Math.round((100 * diverted) / handled);
+    out.net = out.food - out.trips;
+    for (const key of ["food", "trips", "net", "lost", "soldKg", "boughtKg", "donatedKg", "compostedKg", "landfillKg"]) out[key] = round(out[key]);
+    out.topProducts = [...saved].map(([product, value]) => [product, round(value)]).sort((a, z) => z[1] - a[1]).slice(0, 5);
+    return out;
+  }
   state(user) {
     if (!user) return { authed: false };
     const b = user.business_id,
@@ -1405,9 +1585,11 @@ export class Service {
       orderCounts = new Map(data.orderCounts.map((row) => [row.seller_id, row.n])),
       businesses = businessRows.map((r) => this.publicBiz(r, r.id === b, orderCounts.get(r.id) || 0)),
       publicById = new Map(businesses.map((row) => [row.id, row])),
-      orders = rawOrders.map((o) => this.orderView(
-        o, b, o, businessById.get(o.buyer_id === b ? o.seller_id : o.buyer_id)?.contact || "",
-      ));
+      orders = rawOrders.map((o) => ({
+        ...this.orderView(o, b, o, businessById.get(o.buyer_id === b ? o.seller_id : o.buyer_id)?.contact || ""),
+        category: o.category,
+        distanceKm: distance(businessById.get(o.buyer_id), businessById.get(o.seller_id)),
+      }));
     const listingRows = data.listings;
     const interestedByListing = new Map(data.interested.map((row) => [row.listing_id, row.n]));
     const listings = listingRows.map((l) => {
@@ -1536,10 +1718,14 @@ export class Service {
       alerts,
       notifications,
       analytics: { [b]: this.analytics(b, rawOrders, data) },
+      impact: this.impact(b, rawOrders, data.outflows, businessById),
+      needs: data.needs.filter((n) => n.business_id === b).map(({ product, unit, qty }) => ({ product, unit, qty })),
+      demandNearby: this.demandNearby(b, inv, data.needs, businessById),
       insights,
       settings,
       sensors,
       watches: data.watches,
+      ...kitchenView(data),
       syncAt: now(),
       syncedAt: now(),
       error: null,

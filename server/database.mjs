@@ -43,6 +43,14 @@ export const schema = `
   CREATE INDEX IF NOT EXISTS listings_business_status_expiry ON listings(business_id,status,expires_at);
   CREATE INDEX IF NOT EXISTS orders_buyer_status ON orders(buyer_id,status);
   CREATE INDEX IF NOT EXISTS orders_seller_status ON orders(seller_id,status);
+  CREATE TABLE IF NOT EXISTS needs(business_id TEXT NOT NULL REFERENCES businesses(id),product_key TEXT NOT NULL,unit TEXT NOT NULL,product TEXT NOT NULL,qty REAL NOT NULL CHECK(qty>=0),created_at TEXT NOT NULL,expires_at TEXT NOT NULL,PRIMARY KEY(business_id,product_key,unit));
+  CREATE INDEX IF NOT EXISTS needs_expiry ON needs(expires_at);
+  CREATE TABLE IF NOT EXISTS handovers(order_id TEXT PRIMARY KEY REFERENCES orders(id),code TEXT NOT NULL,stage TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS bowls(id TEXT PRIMARY KEY,business_id TEXT NOT NULL REFERENCES businesses(id),name TEXT NOT NULL,diet TEXT NOT NULL,contains TEXT NOT NULL,price REAL NOT NULL CHECK(price>0),qty INTEGER NOT NULL CHECK(qty>0),remaining INTEGER NOT NULL CHECK(remaining>=0),ingredients TEXT NOT NULL,kg REAL NOT NULL,closes_at TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS bowls_open ON bowls(status,closes_at);
+  CREATE INDEX IF NOT EXISTS bowls_business ON bowls(business_id,created_at);
+  CREATE TABLE IF NOT EXISTS bowl_orders(id TEXT PRIMARY KEY,bowl_id TEXT NOT NULL REFERENCES bowls(id),seller_id TEXT NOT NULL REFERENCES businesses(id),name TEXT NOT NULL,qty INTEGER NOT NULL CHECK(qty>0),total_paise INTEGER NOT NULL,status TEXT NOT NULL,code TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,key_hash TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS bowl_orders_seller ON bowl_orders(seller_id,created_at);
 `;
 
 // Inspect actual schema objects rather than depending on a PRAGMA version or

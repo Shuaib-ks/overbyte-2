@@ -1,12 +1,19 @@
 /* ============================================================
-   OVERBYTE — App shell: router, sidebar, topbar, drawers
+   OVERBYTE: app shell. Router, tabs, top bar, sheets
    ============================================================ */
 
 import { store, actions, selectors } from "./store.js";
-import { icon, logoMark, wordmark } from "./icons.js";
+import { icon, logoMark, wordmark, foodArt } from "./icons.js";
+import { nextSteps } from "./guide.js";
+import { runStep } from "./steps.js";
+import { settleJars } from "./pour.js";
+import { mountHelper, openHelper } from "./helper.js";
+import { openAddInventory } from "./inventory-form.js";
+import { openSalePicker } from "./sale-form.js";
 import { esc } from "./util.js";
 import { returningUserRoute, startupView } from "./startup.js";
-import { toast, dropdown, notifItem, avatar, openModal, modalHead, closeModal } from "./ui.js";
+import { firstLook, turnSparks } from "./spark.js";
+import { toast, notifItem, openModal, modalHead, closeModal } from "./ui.js";
 
 import * as landing from "./pages/landing.js";
 import * as auth from "./pages/auth.js";
@@ -16,29 +23,42 @@ import * as surplus from "./pages/surplus.js";
 import * as mylistings from "./pages/mylistings.js";
 import * as orders from "./pages/orders.js";
 import * as analytics from "./pages/analytics.js";
+import * as tomorrow from "./pages/tomorrow.js";
+import * as impact from "./pages/impact.js";
+import * as bowls from "./pages/bowls.js";
+import * as eat from "./pages/eat.js";
 import * as intelligence from "./pages/intelligence.js";
 import * as notificationsPage from "./pages/notifications.js";
+import * as me from "./pages/me.js";
+import * as picture from "./pages/picture.js";
 import * as settings from "./pages/settings.js";
 
 /* ---------- Routes ---------- */
 const ROUTES = [
-  { re: /^#\/$/, page: landing, chrome: "public", title: "OverByte — Turn Surplus Into Supply" },
+  { re: /^#\/$/, page: landing, chrome: "public", title: "OverByte: food finds its next home" },
+  { re: /^#\/eat$/, page: eat, chrome: "public", title: "Bowls near you · OverByte" },
+  { re: /^#\/picture$/, page: picture, chrome: "public", title: "The bigger picture · OverByte" },
+  { re: /^#\/app\/picture$/, page: picture, view: "inside", chrome: "app", navId: "picture", title: "The bigger picture · OverByte" },
+  { re: /^#\/app\/me$/, page: me, chrome: "app", navId: "me", title: "Me · OverByte" },
+  { re: /^#\/app\/bowls$/, page: bowls, chrome: "app", navId: "bowls", title: "Bowls · OverByte" },
   { re: /^#\/login$/, page: auth, view: "login", chrome: "public", title: "Sign in · OverByte" },
   { re: /^#\/signup$/, page: auth, view: "signup", chrome: "public", title: "Create account · OverByte" },
   { re: /^#\/onboarding$/, page: auth, view: "onboarding", chrome: "public", title: "Onboarding · OverByte" },
-  { re: /^#\/app\/dashboard$/, page: dashboard, chrome: "app", crumb: "Dashboard", navId: "dashboard", title: "Dashboard · OverByte" },
-  { re: /^#\/app\/inventory$/, page: inventory, view: "list", chrome: "app", crumb: "Inventory", navId: "inventory", title: "Inventory · OverByte" },
-  { re: /^#\/app\/inventory\/([\w-]+)$/, page: inventory, view: "detail", chrome: "app", crumb: "Inventory / Item", navId: "inventory", title: "Item detail · OverByte" },
-  { re: /^#\/app\/surplus$/, page: surplus, view: "market", chrome: "app", crumb: "Surplus Marketplace", navId: "surplus", title: "Surplus · OverByte" },
-  { re: /^#\/app\/surplus\/new$/, page: surplus, view: "create", chrome: "app", crumb: "Surplus / New Listing", navId: "surplus", title: "Create listing · OverByte" },
-  { re: /^#\/app\/surplus\/([\w-]+)$/, page: surplus, view: "detail", chrome: "app", crumb: "Surplus / Listing", navId: "surplus", title: "Listing · OverByte" },
-  { re: /^#\/app\/listings$/, page: mylistings, chrome: "app", crumb: "My Listings", navId: "listings", title: "My Listings · OverByte" },
-  { re: /^#\/app\/orders$/, page: orders, chrome: "app", crumb: "Orders", navId: "orders", title: "Orders · OverByte" },
-  { re: /^#\/app\/insights$/, page: intelligence, view: "insights", chrome: "app", crumb: "AI Intelligence / Insights", navId: "insights", title: "AI Insights · OverByte" },
-  { re: /^#\/app\/predictions$/, page: intelligence, view: "predictions", chrome: "app", crumb: "AI Intelligence / Predictions", navId: "predictions", title: "Predictions · OverByte" },
-  { re: /^#\/app\/analytics$/, page: analytics, chrome: "app", crumb: "Analytics", navId: "analytics", title: "Analytics · OverByte" },
-  { re: /^#\/app\/notifications$/, page: notificationsPage, chrome: "app", crumb: "Notifications", navId: "notifications", title: "Notifications · OverByte" },
-  { re: /^#\/app\/settings$/, page: settings, chrome: "app", crumb: "Settings", navId: "settings", title: "Settings · OverByte" },
+  { re: /^#\/app\/dashboard$/, page: dashboard, chrome: "app", navId: "dashboard", title: "Today · OverByte" },
+  { re: /^#\/app\/tomorrow$/, page: tomorrow, chrome: "app", navId: "tomorrow", title: "Tomorrow’s List · OverByte" },
+  { re: /^#\/app\/impact$/, page: impact, chrome: "app", navId: "impact", title: "Net zero · OverByte" },
+  { re: /^#\/app\/inventory$/, page: inventory, view: "list", chrome: "app", navId: "inventory", title: "My stock · OverByte" },
+  { re: /^#\/app\/inventory\/([\w-]+)$/, page: inventory, view: "detail", chrome: "app", navId: "inventory", title: "Item detail · OverByte" },
+  { re: /^#\/app\/surplus$/, page: surplus, view: "market", chrome: "app", navId: "surplus", title: "Find food · OverByte" },
+  { re: /^#\/app\/surplus\/new$/, page: surplus, view: "create", chrome: "app", navId: "listings", title: "New offer · OverByte" },
+  { re: /^#\/app\/surplus\/([\w-]+)$/, page: surplus, view: "detail", chrome: "app", navId: "surplus", title: "Offer · OverByte" },
+  { re: /^#\/app\/listings$/, page: mylistings, chrome: "app", navId: "listings", title: "My offers · OverByte" },
+  { re: /^#\/app\/orders$/, page: orders, chrome: "app", navId: "orders", title: "Pickups · OverByte" },
+  { re: /^#\/app\/insights$/, page: intelligence, view: "insights", chrome: "app", navId: "insights", title: "Insights · OverByte" },
+  { re: /^#\/app\/predictions$/, page: intelligence, view: "predictions", chrome: "app", navId: "predictions", title: "Forecast · OverByte" },
+  { re: /^#\/app\/analytics$/, page: analytics, chrome: "app", navId: "analytics", title: "Reports · OverByte" },
+  { re: /^#\/app\/notifications$/, page: notificationsPage, chrome: "app", navId: "notifications", title: "Notifications · OverByte" },
+  { re: /^#\/app\/settings$/, page: settings, chrome: "app", navId: "settings", title: "Settings · OverByte" },
 ];
 
 const app = document.getElementById("app");
@@ -48,78 +68,75 @@ let refreshing = false;
 let refreshError = "";
 let dirtyForm = false;
 let renderedHash = "";
+let renderedHtml = "";
 let drawerEvents;
 
-/* ---------- Sidebar ---------- */
-function sidebar(routeId) {
-  const s = store.get();
-  const biz = selectors.biz(s);
-  const unread = selectors.unreadCount(s);
-  const item = (href, ic, label, { id, count, sub = false } = {}) => `
-    <a class="sb-item ${routeId === id ? "active" : ""} ${sub ? "sb-sub" : ""}" href="${href}">
-      ${icon(ic, 17)}<span class="sb-label">${label}</span>
-      ${count ? `<span class="sb-count">${count}</span>` : ""}
-    </a>`;
-  return `<aside class="sidebar">
-    <a class="sb-logo" href="#/">${logoMark(30)}${wordmark()}</a>
-    <nav class="sb-nav" aria-label="Primary">
-      ${item("#/app/dashboard", "dashboard", "Dashboard", { id: "dashboard" })}
-      <div class="sb-group">Operations</div>
-      ${item("#/app/inventory", "package", "Inventory", { id: "inventory" })}
-      ${item("#/app/surplus", "bag", "Surplus", { id: "surplus" })}
-      ${item("#/app/listings", "tag", "My Listings", { id: "listings", count: selectors.myActiveListings(s).length || "" })}
-      ${item("#/app/orders", "receipt", "Orders", { id: "orders" })}
-      <div class="sb-group">AI Intelligence</div>
-      ${item("#/app/insights", "sparkles", "Insights", { id: "insights", sub: true })}
-      ${item("#/app/predictions", "trending", "Predictions", { id: "predictions", sub: true })}
-      ${item("#/app/analytics", "chart", "Analytics", { id: "analytics" })}
-      <div class="sb-group">Workspace</div>
-      ${item("#/app/notifications", "bell", "Notifications", { id: "notifications", count: unread || "" })}
-      ${item("#/app/settings", "settings", "Settings", { id: "settings" })}
-    </nav>
-    <div class="sb-ai">${icon("sparkles", 15)}<span class="txt"><b>Inventory intelligence</b> · ${esc(biz.name.split(" ")[0])}</span></div>
-    <div class="sb-foot">
-      <button class="sb-biz" id="biz-switch" aria-haspopup="menu">
-        ${avatar(biz)}
-        <span class="b-meta" style="min-width:0"><span class="b-name truncate" style="display:block">${esc(biz.name)}</span>
-        <span class="b-type">${esc(biz.type)} · Business</span></span>
-        ${icon("chevronDown", 14)}
-      </button>
-    </div>
-  </aside>`;
+/* ---------- App shell: five tabs, and the ways to look at each ---------- */
+const openOrders = (s) => s.orders.filter((o) => !["Completed", "Cancelled"].includes(o.status)).length;
+const hungry = (s) => s.bowlOrders.filter((o) => o.status === "Reserved").length;
+const TABS = [
+  { id: "home", icon: "home", label: "Home", href: "#/app/dashboard", views: [["dashboard", "Today", "#/app/dashboard"], ["inventory", "Stock", "#/app/inventory"], ["listings", "Offers", "#/app/listings"]] },
+  { id: "list", icon: "clipboard", label: "List", href: "#/app/tomorrow", count: (s) => s.demandNearby.length, views: [["tomorrow", "My list", "#/app/tomorrow"], ["surplus", "Find food", "#/app/surplus"]] },
+  { id: "pickups", icon: "truck", label: "Pickups", href: "#/app/orders", count: (s) => openOrders(s) + hungry(s), views: [["orders", "Kitchens", "#/app/orders"], ["bowls", "Bowls", "#/app/bowls"]] },
+  { id: "me", icon: "user", label: "Me", href: "#/app/me", views: [["me", "", "#/app/me"]] },
+];
+const ME = ["impact", "picture", "insights", "predictions", "analytics", "notifications", "settings"];
+const tabOf = (navId) => TABS.find((tab) => tab.views.some(([id]) => id === navId)) || TABS[3];
+/** Pages one level down get a way back instead of tabs. */
+function parentOf(route) {
+  if (route.view === "detail") return route.navId === "inventory" ? ["Stock", "#/app/inventory"] : ["Find food", "#/app/surplus"];
+  if (route.view === "create") return ["Offers", "#/app/listings"];
+  return ME.includes(route.navId) ? ["Me", "#/app/me"] : null;
+}
+const depth = (route) => TABS.indexOf(tabOf(route.navId)) * 100 + tabOf(route.navId).views.findIndex(([id]) => id === route.navId) * 10 + (parentOf(route) ? 1000 : 0);
+
+function tabBar(route) {
+  const s = store.get(), here = tabOf(route.navId).id;
+  const tab = (t) => { const count = t.count?.(s); return `<a class="tab-link" href="${t.href}" ${t.id === here ? 'aria-current="page"' : ""}>${icon(t.icon, 23)}<span>${t.label}</span>${count ? `<b class="dot">${count}<span class="sr"> waiting</span></b>` : ""}</a>`; };
+  return `<nav class="tabbar" aria-label="Main"><a class="rail-logo" href="#/app/dashboard" aria-label="OverByte home">${logoMark(38)}</a>${tab(TABS[0])}${tab(TABS[1])}<button type="button" class="tab-add" id="add-btn" aria-label="Add or record something" aria-haspopup="dialog"><i>${icon("plus", 26)}</i></button>${tab(TABS[2])}${tab(TABS[3])}</nav>`;
+}
+function topBar(route) {
+  const s = store.get(), unread = selectors.unreadCount(s), back = parentOf(route), views = tabOf(route.navId).views;
+  return `<header class="bar">${back ? `<a class="back" href="${back[1]}">${icon("chevronLeft", 22)}${back[0]}</a>`
+    : views.length > 1 ? `<nav class="seg" aria-label="${tabOf(route.navId).label}">${views.map(([id, label, href]) => `<a href="${href}" ${id === route.navId ? 'aria-current="page"' : ""}>${label}</a>`).join("")}</nav>` : "<span></span>"}
+    <div class="bar-end"><button type="button" class="offline" id="sync-bad" ${refreshError ? "" : "hidden"}>Offline. Retry</button>
+      <button type="button" class="round" id="search-btn" aria-label="Find food nearby">${icon("search", 21)}</button>
+      <button type="button" class="round tomato" id="ask-btn" aria-label="Ask for help">${foodArt("Tomatoes", "bare", "calm")}</button>
+      <button type="button" class="round" id="bell-btn" aria-label="Notifications${unread ? `, ${unread} unread` : ""}">${icon("bell", 21)}${unread ? `<b class="dot">${unread > 99 ? "99+" : unread}</b>` : ""}</button></div></header>`;
 }
 
-/* ---------- Topbar ---------- */
-function topbar(crumb) {
-  const s = store.get();
-  const unread = selectors.unreadCount(s);
-  const compact = window.matchMedia("(max-width: 820px)").matches;
-  const crumbs = compact ? [crumb.split("/").at(-1)] : crumb.split("/");
-  return `<header class="topbar" ${compact ? 'style="gap:8px"' : ""}>
-    <div class="tb-crumb" style="min-width:0"><span class="truncate">${crumbs.map((c, i, a) => i === a.length - 1 ? `<b>${esc(c)}</b>` : `<span>${esc(c)} /</span>`).join(" ")}</span></div>
-    <div class="flex-1"></div>
-    <button type="button" class="btn btn-ghost btn-sm tb-live" id="sync-status" title="Refresh workspace data" aria-label="Refresh workspace data" style="flex:none;${compact ? "width:32px;padding:0" : ""}">${compact ? icon("refresh", 14) : '<span class="pulse-dot"></span>'}<span id="sync-ticker" ${compact ? 'hidden style="display:none"' : ""}>${esc(syncLabel())}</span></button>
-    ${compact ? `<button class="tb-icon-btn" id="mobile-search-btn" aria-label="Search surplus" style="flex:none">${icon("search", 17)}</button>` : `<label class="tb-search">${icon("search", 15)}
-      <input id="global-search" type="search" placeholder="Search surplus, products…" aria-label="Search marketplace"/>
-      <kbd>↵</kbd>
-    </label>`}
-    <button class="tb-icon-btn" id="bell-btn" aria-label="Notifications" style="position:relative;flex:none">
-      ${icon("bell", 17)}${unread ? `<span class="n-badge">${unread}</span>` : ""}
-    </button>
-    <button class="tb-icon-btn" id="account-menu-btn" aria-label="Business account menu" aria-haspopup="menu" style="flex:none">${icon("building", 17)}</button>
-  </header>`;
+/* ---------- Next step, on every screen ---------- */
+function coach(route) {
+  if (["dashboard", "me", "picture", "settings"].includes(route.navId) || route.view === "create") return "";
+  const here = location.hash.split("?")[0];
+  // Only what cannot wait. Gentle tips stay on Today.
+  const step = nextSteps(store.get()).find((step) => step.id !== "record-sale" && step.href?.split("?")[0] !== here);
+  if (!step) return "";
+  const inner = `<span class="art">${step.product ? foodArt(step.product, "bare", "calm") : logoMark(30)}</span><span class="flex-1"><b>${esc(step.title)}</b><small>${esc(step.label)}</small></span>${icon("chevronRight", 20)}`;
+  return step.href ? `<a class="coach" href="${step.href}" aria-label="Next step: ${esc(step.title)}. ${esc(step.label)}">${inner}</a>` : `<button type="button" class="coach" data-do="${step.action}">${inner}</button>`;
 }
 
-function mobileNav(routeId) {
-  const items = [
-    ["#/app/dashboard", "dashboard", "Home", "dashboard"],
-    ["#/app/inventory", "package", "Stock", "inventory"],
-    ["#/app/surplus", "bag", "Surplus", "surplus"],
-    ["#/app/orders", "receipt", "Orders", "orders"],
-    ["#/app/insights", "sparkles", "AI", "insights"],
-  ];
-  return `<nav class="mobile-nav" aria-label="Mobile">${items.map(([href, ic, label, id]) =>
-    `<a href="${href}" class="${routeId === id ? "active" : ""}">${icon(ic, 19)}<span>${label}</span></a>`).join("")}</nav>`;
+/* ---------- The + button ---------- */
+function openAddSheet() {
+  const modal = openModal(`${modalHead("What happened?")}<div class="modal-body"><div class="tiles">
+    <button type="button" data-add="sale" class="tile main">${icon("receipt", 26)}<b>I sold something</b><small>Record a sale</small></button>
+    <button type="button" data-add="stock" class="tile">${icon("package", 26)}<b>Food came in</b><small>Add stock</small></button>
+    <a href="#/app/surplus/new" data-close class="tile">${icon("tag", 26)}<b>I have too much</b><small>Offer it nearby</small></a>
+    <button type="button" data-add="bowls" class="tile">${icon("bowl", 26)}<b>I can cook it</b><small>Sell it as bowls</small></button></div></div>`);
+  modal.querySelectorAll("[data-add]").forEach((button) => button.addEventListener("click", () => {
+    closeModal();
+    ({ sale: openSalePicker, stock: openAddInventory, bowls: () => bowls.openCook() })[button.dataset.add]();
+  }));
+}
+
+function openSearch() {
+  const modal = openModal(`${modalHead("Find food nearby")}<form><div class="modal-body"><div class="field"><label for="search-input">Product or seller</label><input class="input" id="search-input" name="query" type="search" required placeholder="Search surplus, products…" maxlength="200"></div></div><div class="modal-foot"><button class="btn btn-primary" type="submit">Search</button></div></form>`);
+  modal.querySelector("input").focus();
+  modal.querySelector("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const query = event.currentTarget.elements.query.value.trim();
+    if (query) { closeModal(); location.hash = `#/app/surplus?q=${encodeURIComponent(query)}`; }
+  });
 }
 
 /* ---------- Notification drawer ---------- */
@@ -143,7 +160,7 @@ function openNotifDrawer() {
         </div>
       </div>
       <div class="drawer-body">
-        ${notifs.length ? notifs.map(notifItem).join("") : `<div class="empty"><div class="e-art">${icon("bell", 22)}</div><div class="e-title">You're all caught up</div><div class="e-sub">New AI alerts, orders and marketplace activity will appear here.</div></div>`}
+        ${notifs.length ? notifs.map(notifItem).join("") : `<div class="empty"><div class="e-art">${icon("bell", 22)}</div><div class="e-title">You're all caught up</div><div class="e-sub">New orders and warnings will appear here.</div></div>`}
       </div>
     </aside>`;
   document.body.appendChild(veil);
@@ -167,19 +184,6 @@ function openNotifDrawer() {
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") dismiss(); }, { signal: eventSignal });
 }
 
-/* ---------- Signed-in account ---------- */
-function bizMenu(anchor) {
-  dropdown(anchor, [
-    { head: selectors.biz()?.name || "Your business" },
-    { id: "profile", label: "Business profile & settings", icon: "settings", onClick: () => { location.hash = "#/app/settings"; } },
-    "-",
-    { id: "logout", label: "Sign out", icon: "logout", danger: true, onClick: async () => {
-      try { await actions.logout(); closeModal(); document.getElementById("drawer-veil")?.remove(); location.hash = "#/login"; }
-      catch (error) { toast("Could not sign out", esc(error.message), "error"); }
-    } },
-  ], { align: anchor.id === "account-menu-btn" ? "right" : "left", width: 250 });
-}
-
 /* ---------- Server synchronization ---------- */
 function syncLabel() {
   if (refreshError) return "Sync interrupted · Retry";
@@ -193,7 +197,9 @@ function updateSyncLabel() {
   const label = document.getElementById("sync-ticker");
   if (label) label.textContent = syncLabel();
   const button = document.getElementById("sync-status");
-  if (button) { button.disabled = refreshing; button.title = refreshError || "Refresh workspace data"; button.style.color = refreshError ? "var(--danger)" : ""; }
+  if (button) button.disabled = refreshing;
+  const bad = document.getElementById("sync-bad");
+  if (bad) bad.hidden = !refreshError;
 }
 async function refreshWorkspace() {
   if (!ready || !store.get().authed || refreshing) return;
@@ -214,8 +220,9 @@ function matchRoute() {
   return null;
 }
 
-function renderRoute() {
+function renderRoute(meta = {}) {
   if (!ready) return;
+  const quiet = Boolean(meta.quiet);
   const found = matchRoute();
   if (!found) { location.hash = "#/app/dashboard"; return; }
   const { route, params } = found;
@@ -234,66 +241,56 @@ function renderRoute() {
     document.getElementById("drawer-veil")?.remove();
     document.querySelectorAll(".menu").forEach((menu) => menu.remove());
   }
+  const moved = renderedHash !== location.hash;
   renderedHash = location.hash;
-  dirtyForm = false;
 
   document.title = route.title;
   currentRoute = { ...route, params };
 
   if (route.chrome !== "app") {
+    dirtyForm = false;
+    renderedHtml = "";
+    mountHelper(null);
     const view = route.view || "landing";
     app.innerHTML = route.page.render
       ? route.page.render({ params, view })
       : route.page[view]({ params });
     const publicInit = route.page[`${view}Init`] || route.page.init;
     publicInit?.(app, { params, view });
+    settleJars(app);
     window.scrollTo(0, 0);
     return;
   }
 
   /* app chrome */
-  const routeId = route.navId || route.crumb.toLowerCase();
-  const crumb = route.crumb;
-
-  app.innerHTML = `
-    <div class="app-shell">
-      ${sidebar(routeId)}
-      <div class="main-col">
-        ${topbar(crumb)}
-        <main class="content" id="content" tabindex="-1"></main>
-      </div>
-    </div>
-    ${mobileNav(routeId)}`;
+  const routeId = route.navId, view = route.view || "default";
+  const page = `${coach(route)}<div class="page">${route.page[view] ? route.page[view]({ params }) : route.page.render({ params, view })}</div>`;
+  const shell = `<div class="app-shell ${quiet ? "still" : ""}">${tabBar(route)}<div class="main-col">${topBar(route)}<main class="content" id="content" tabindex="-1"></main></div></div>`;
+  // A background check that changed nothing must not disturb the screen.
+  const signature = shell.replace(' still"', ' "') + page;
+  if (quiet && signature === renderedHtml) return;
+  renderedHtml = signature;
+  dirtyForm = false;
+  const open = quiet || !moved ? [...app.querySelectorAll("details[data-keep]")].map((d) => [d.dataset.keep, d.open]) : [];
+  app.innerHTML = shell;
 
   const content = document.getElementById("content");
-  const view = route.view || "default";
-  const html = route.page[view] ? route.page[view]({ params }) : route.page.render({ params, view });
-  content.innerHTML = `<div class="page">${html}</div>`;
+  content.innerHTML = page;
+  for (const [key, isOpen] of open) { const d = app.querySelector(`details[data-keep="${key}"]`); if (d) d.open = isOpen; }
   route.page.init?.(content, { params, view });
+  settleJars(content);
+  mountHelper(routeId);
 
   /* shell listeners */
   document.getElementById("bell-btn").addEventListener("click", openNotifDrawer);
-  document.getElementById("biz-switch").addEventListener("click", (e) => bizMenu(e.currentTarget));
-  document.getElementById("account-menu-btn").addEventListener("click", (e) => bizMenu(e.currentTarget));
-  document.getElementById("sync-status").addEventListener("click", refreshWorkspace);
-  document.getElementById("mobile-search-btn")?.addEventListener("click", () => {
-    const modal = openModal(`${modalHead("Find surplus")}<form id="mobile-search-form"><div class="modal-body"><div class="field"><label for="mobile-search-input">Product or seller</label><input class="input" id="mobile-search-input" name="query" type="search" required placeholder="Search surplus, products…" maxlength="200"></div></div><div class="modal-foot"><button class="btn btn-primary" type="submit">Search marketplace</button></div></form>`);
-    modal.querySelector("form").addEventListener("submit", (event) => {
-      event.preventDefault();
-      const query = event.currentTarget.elements.query.value.trim();
-      if (query) { closeModal(); location.hash = `#/app/surplus?q=${encodeURIComponent(query)}`; }
-    });
-  });
-  const search = document.getElementById("global-search");
-  search?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && search.value.trim()) {
-      location.hash = `#/app/surplus?q=${encodeURIComponent(search.value.trim())}`;
-      search.blur();
-    }
-  });
+  document.getElementById("ask-btn").addEventListener("click", openHelper);
+  document.getElementById("search-btn").addEventListener("click", openSearch);
+  document.getElementById("add-btn").addEventListener("click", openAddSheet);
+  document.getElementById("sync-bad").addEventListener("click", refreshWorkspace);
+  document.getElementById("sync-status")?.addEventListener("click", refreshWorkspace);
 
   updateSyncLabel();
-  window.scrollTo(0, 0);
+  if (moved) window.scrollTo(0, 0);
 }
 
 /* re-render on store change, preserving scroll */
@@ -301,21 +298,31 @@ store.subscribe((state, meta = {}) => {
   if (!ready) return;
   updateSyncLabel();
   if (currentRoute?.chrome !== "app") return;
-  if (state.authed && meta.background && (dirtyForm || document.querySelector(".modal-veil, .drawer-veil, .menu") || document.activeElement?.matches("input, select, textarea, [contenteditable='true']") || document.querySelector("form"))) return;
+  if (state.authed && meta.background && (dirtyForm || document.querySelector(".modal-veil, .drawer-veil, .menu") || app.contains(document.activeElement) && document.activeElement.matches("input, select, textarea, [contenteditable='true']"))) return;
   const lastScroll = window.scrollY;
-  renderRoute();
+  renderRoute({ quiet: Boolean(meta.background) });
   requestAnimationFrame(() => window.scrollTo(0, lastScroll));
 });
 
-window.addEventListener("hashchange", renderRoute);
+/* Moving between screens slides like an app: deeper goes left, back goes right. */
+window.addEventListener("hashchange", () => {
+  const from = currentRoute, to = matchRoute()?.route, slides = ready && from?.chrome === "app" && to?.chrome === "app" && document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && !document.hidden;
+  if (!slides) return renderRoute();
+  document.documentElement.dataset.nav = depth(to) >= depth(from) ? "in" : "out";
+  const move = document.startViewTransition(() => renderRoute());
+  move.ready.catch(() => {}); move.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.nav; });
+});
+app.addEventListener("submit", () => { dirtyForm = true; });
+app.addEventListener("click", (event) => { const step = event.target.closest("[data-do]"); if (step) runStep(step.dataset.do); });
 app.addEventListener("input", (event) => { if (event.target.closest("form") || event.target.isContentEditable) dirtyForm = true; });
 app.addEventListener("change", (event) => { if (event.target.closest("form")) dirtyForm = true; });
 
 async function bootstrap() {
   ready = false;
-  app.innerHTML = startupView();
+  if (!app.querySelector("[data-spark]")) app.innerHTML = startupView();
+  turnSparks(app);
   try {
-    await actions.bootstrap();
+    await Promise.all([actions.bootstrap(), firstLook()]);
     ready = true;
     const destination = returningUserRoute(store.get(), location.hash);
     if (destination) history.replaceState(null, "", destination);
@@ -326,12 +333,7 @@ async function bootstrap() {
   }
 }
 bootstrap();
-setInterval(() => { updateSyncLabel(); if (!document.hidden) refreshWorkspace(); }, 15000);
+// Only the local side-by-side demo may frame the app; there, both kitchens follow each other closely.
+setInterval(() => { updateSyncLabel(); if (!document.hidden) refreshWorkspace(); }, window.top === window ? 15000 : 2000);
 window.addEventListener("online", refreshWorkspace);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshWorkspace(); });
-window.matchMedia("(max-width: 820px)").addEventListener("change", () => {
-  if (!ready || dirtyForm || document.querySelector(".modal-veil, .drawer-veil")) return;
-  const scroll = window.scrollY;
-  renderRoute();
-  requestAnimationFrame(() => window.scrollTo(0, scroll));
-});

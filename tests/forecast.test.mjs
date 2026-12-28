@@ -188,7 +188,7 @@ test('pending inbound orders reduce shortage without crediting physical inventor
   assert.equal(row.shortage.qty, 15);
   const secondOrder = f.service.createOrder(buyer.business_id, { listingId: listing.id, qty: 12, idempotencyKey: randomUUID() });
   assert.equal(item(f.service, buyer, buyerId).shortage.qty, 3);
-  f.service.advanceOrder(seller.business_id, secondOrder.id);
+  f.service.advanceOrder(seller.business_id, secondOrder.id, { code: f.service.one('SELECT code FROM handovers WHERE order_id=?', secondOrder.id).code });
   const afterPickup = items(f.service, buyer);
   assert.equal(afterPickup.reduce((sum, entry) => sum + entry.qty, 0), 17);
   assert.ok(afterPickup.every((entry) => entry.incomingQty === 0));
@@ -286,6 +286,57 @@ test('unchanged alerts notify once and dismissals persist until the underlying i
   assert.notEqual(state.alerts[0].fingerprint, first.fingerprint);
   assert.equal(state.insights.length, 1);
   assert.equal(notifications(f.service, user, 'AI ALERT').length, 2);
+});
+
+const sell = (service, user, id, qty = 1) => service.registerSale(user.business_id, id, { qty, idempotencyKey: randomUUID() });
+
+test('repeated sales of one product keep a single surplus alert, and a dismissal survives them', (t) => {
+  const f = fixture(t), user = f.account();
+  const id = add(f.service, user, { qty: 500 });
+  for (let n = 0; n < 10; n++) { sell(f.service, user, id); f.service.state(user); }
+  assert.equal(notifications(f.service, user, 'AI ALERT').length, 1);
+  const alert = f.service.state(user).alerts[0];
+  f.service.dismiss(user.business_id, alert.id);
+  sell(f.service, user, id, 5);
+  assert.equal(f.service.state(user).alerts[0].status, 'dismissed');
+  t.mock.timers.tick(24 * 3_600_000);
+  sell(f.service, user, id, 5);
+  assert.equal(f.service.state(user).alerts[0].status, 'dismissed');
+  assert.equal(notifications(f.service, user, 'AI ALERT').length, 1);
+  f.service.adjust(user.business_id, id, { delta: 50, kind: 'received' });
+  assert.equal(f.service.state(user).alerts[0].status, 'pending');
+  assert.equal(notifications(f.service, user, 'AI ALERT').length, 2);
+});
+
+test('sales that lower surplus risk stay quiet, while risk rising without sales alerts again', (t) => {
+  const f = fixture(t), user = f.account();
+  const id = add(f.service, user, { qty: 100, expiresAt: future(240) });
+  sell(f.service, user, id, 6);
+  let state = f.service.state(user);
+  assert.equal(state.alerts[0].risk, 'medium');
+  assert.equal(notifications(f.service, user, 'AI ALERT').length, 1);
+  sell(f.service, user, id, 1);
+  state = f.service.state(user);
+  assert.equal(state.alerts[0].risk, 'low');
+  assert.equal(notifications(f.service, user, 'AI ALERT').length, 1);
+  t.mock.timers.tick(4 * 24 * 3_600_000);
+  state = f.service.state(user);
+  assert.equal(state.alerts[0].risk, 'high');
+  assert.equal(notifications(f.service, user, 'AI ALERT').length, 2);
+});
+
+test('a growing shortage alerts once per stock position, and again after a new batch runs short', (t) => {
+  const f = fixture(t), user = f.account();
+  const id = add(f.service, user, { qty: 30 });
+  sell(f.service, user, id, 20);
+  f.service.state(user);
+  for (let n = 0; n < 3; n++) { sell(f.service, user, id, 2); f.service.state(user); }
+  assert.equal(notifications(f.service, user, 'SHORTAGE').length, 1);
+  const second = add(f.service, user, { qty: 60, expiresAt: future(72) });
+  assert.equal(f.service.state(user).alerts.some((alert) => alert.kind === 'shortage'), false);
+  sell(f.service, user, second, 40);
+  assert.equal(f.service.state(user).alerts.some((alert) => alert.kind === 'shortage'), true);
+  assert.equal(notifications(f.service, user, 'SHORTAGE').length, 2);
 });
 
 test('waste disposal reduces stock and counts only kg and g with correct kilogram conversion', (t) => {

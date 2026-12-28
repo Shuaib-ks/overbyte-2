@@ -195,7 +195,7 @@ test('native libsql driver completes authenticated inventory, reservation, picku
   assert.equal(service.one('SELECT remaining FROM listings WHERE id=?', listing.id).remaining, 2);
   assert.equal(service.inventory(buyer.business_id).reduce((sum, row) => sum + row.qty, 0), 8);
   assert.throws(() => service.advanceOrder(buyer.business_id, order.id), (error) => error.status === 403);
-  service.advanceOrder(seller.business_id, order.id);
+  service.advanceOrder(seller.business_id, order.id, { code: service.one('SELECT code FROM handovers WHERE order_id=?', order.id).code });
   service.advanceOrder(seller.business_id, order.id);
   service.advanceOrder(seller.business_id, order.id);
   assert.equal(service.inventory(seller.business_id)[0].qty, 8);
