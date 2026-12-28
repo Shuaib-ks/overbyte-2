@@ -5,6 +5,7 @@ import { icon, foodArt } from "../icons.js";
 import { fmtNum, fmtShelf, esc } from "../util.js";
 import { selectors, actions, store } from "../store.js";
 import { netRescue } from "../carbon.js";
+import { readWhen, readOffer, whenText, whenSpan, dayText } from "../when.js";
 import { pageHead, matchReasons, avatar, verifiedBadge, statusBadge, aiHeader, emptyState, toast, openModal, modalHead, closeModal, kv, confirmDialog } from "../ui.js";
 
 const filters = { cats: new Set(), maxDist: 0, maxExpiry: 0, minMatch: 0, sort: "match", q: "", vegOnly: false, context: null, bizId: null };
@@ -216,12 +217,16 @@ export function create() {
   return `${pageHead("Offer food", "We filled this in for you. Change anything, then send it.")}
     <form class="offer-form" id="cl-form"><div class="offer-jar" aria-hidden="true">${jar({ key: "offer-form", value: qty, max: available, unit: source.unit, label: `of ${quantity(available)} ${source.unit} you can offer`, product: source.product, feeling: mood(source.shelfHours), size: 176 })}</div>
       <div class="offer-fields">
+        <div class="field quick-say"><label for="c-say">Type it in one line, we fill in the rest</label><input class="input" id="c-say" maxlength="200" autocomplete="off" enterkeyhint="done" aria-describedby="say-note" placeholder="10 kg chicken, ₹200, tomorrow 1:30"/><p class="t-sm secondary" id="say-note" aria-live="polite">Or use the boxes below.</p></div>
         <div class="field"><label for="c-product">Which food?</label><select class="select" id="c-product" required>${inv.map((i) => `<option value="${esc(i.id)}" ${i.id === source.id ? "selected" : ""}>${esc(i.product)}${i.batch ? ` (${esc(i.batch)})` : ""}, ${quantity(listingAvailability(i))} ${esc(i.unit)}</option>`).join("")}</select></div>
         <div class="grid-2"><div class="field"><label for="c-qty">How much? (<span data-unit>${esc(source.unit)}</span>)</label><input class="input big" id="c-qty" type="number" inputmode="decimal" required min="${stepFor(source.unit)}" max="${available}" step="${stepFor(source.unit)}" value="${qty}"/></div>
           <div class="field"><label for="c-price">Price (₹ per <span data-unit>${esc(source.unit)}</span>)</label><input class="input big" id="c-price" type="number" inputmode="decimal" min="0.01" max="10000000" step="0.01" required value="${price}"/></div></div>
         <input type="range" class="range" id="c-slide" aria-label="How much to offer" min="${stepFor(source.unit)}" max="${available}" step="${stepFor(source.unit)}" value="${qty}"/>
         <p class="t-sm secondary">Suggested price: <b id="ps-low">${money(rec.low)}</b> to <b id="ps-high">${money(rec.high)}</b>, from what you paid and the time left.</p>
-        <div class="field"><label for="c-pickup">When can they collect?</label><input class="input" id="c-pickup" required maxlength="180" placeholder="e.g. Today, 5:00–7:00 PM" value="${esc(selectors.biz(state).pickup || "")}"/></div>
+        <div class="field when"><label for="c-pickup">When can they collect?</label><input class="input" id="c-pickup" required maxlength="180" autocomplete="off" aria-describedby="when-note" placeholder="e.g. Today, 5:00–7:00 PM" value="${esc(selectors.biz(state).pickup || "")}"/>
+          <div class="chips" id="when-days" role="group" aria-label="Day"></div>
+          <div class="when-times"><label for="when-from">From</label><input class="input" type="time" id="when-from"/><label for="when-to">to</label><input class="input" type="time" id="when-to" aria-label="Until, optional"/></div>
+          <p class="t-sm" id="when-note" aria-live="polite"></p></div>
         <details class="fold" id="c-more"><summary>Smallest order, storage and notes</summary><div class="grid-2">
           <div class="field"><label for="c-min">Smallest order (<span data-unit>${esc(source.unit)}</span>)</label><input class="input" id="c-min" type="number" required min="${stepFor(source.unit)}" max="${qty}" step="${stepFor(source.unit)}" value="${Math.min(qty, 1)}"/></div>
           <div class="field"><label for="c-shelf">Hours until it expires</label><input class="input" id="c-shelf" type="number" min="0.01" max="${source.shelfHours}" step="any" required value="${Math.floor(source.shelfHours * 100) / 100}"/></div>
@@ -267,7 +272,60 @@ function createInit(root) {
     root.querySelector(".offer-jar").innerHTML = jar({ value: Number(field("qty").value), max: available, unit: item.unit, label: `of ${quantity(available)} ${item.unit} you can offer`, product: item.product, feeling: mood(item.shelfHours), size: 176 });
     show();
   };
-  field("product").addEventListener("change", updateSource);
+  /* Pickup time: typing moves the day and clock, and the day and clock write the text. */
+  const days = root.querySelector("#when-days"), from = root.querySelector("#when-from"), to = root.querySelector("#when-to"), note = root.querySelector("#when-note");
+  const minutes = (value) => value ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : null;
+  const clock = (value) => value == null ? "" : `${String(Math.floor(value / 60) % 24).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+  let when = null;
+  const showWhen = () => {
+    const now = new Date(), chips = Array.from({ length: 4 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i));
+    if (when && !chips.some((day) => +day === +when.day)) chips.push(when.day);
+    days.innerHTML = chips.map((day, i) => `<button type="button" class="chip" data-day="${+day}" aria-pressed="${Boolean(when) && +day === +when.day}">${i === 0 ? "Today" : i === 1 ? "Tomorrow" : dayText(day)}</button>`).join("");
+    from.value = clock(when?.from); to.value = clock(when?.to);
+    let problem = "";
+    if (when) {
+      const { start, end } = whenSpan(when), expires = Date.now() + Number(field("shelf").value) * 3600000;
+      if (when.to != null && when.to <= when.from) problem = "The end time must be after the start time.";
+      else if (+end <= Date.now()) problem = "That time has already passed. Pick a later one.";
+      else if (+start >= expires) problem = `The food expires before then. It has ${timeLeft(Number(field("shelf").value))} left.`;
+    }
+    field("pickup").setCustomValidity(problem);
+    note.classList.toggle("bad", Boolean(problem));
+    note.innerHTML = problem ? esc(problem) : when ? `Buyers will see: <b>${esc(whenText(when))}</b>` : field("pickup").value.trim() ? "Buyers will see this as you typed it. Pick a day above to be exact." : "Type it, or pick a day and time.";
+  };
+  const pickWhen = (change) => {
+    const now = new Date();
+    when = { day: new Date(now.getFullYear(), now.getMonth(), now.getDate()), from: null, to: null, ...when, ...change };
+    if (when.from == null) when.to = null;
+    field("pickup").value = whenText(when); showWhen();
+  };
+  field("pickup").addEventListener("input", () => { when = readWhen(field("pickup").value); showWhen(); });
+  days.addEventListener("click", (event) => { const chip = event.target.closest("[data-day]"); if (!chip) return; const day = chip.dataset.day; pickWhen({ day: new Date(Number(day)) }); days.querySelector(`[data-day="${day}"]`)?.focus(); });
+  from.addEventListener("change", () => pickWhen({ from: minutes(from.value) }));
+  to.addEventListener("change", () => pickWhen({ to: minutes(to.value) }));
+  field("shelf").addEventListener("input", showWhen);
+  // Saved pickup hours such as "Today, 4–7 PM" mean the next time they come round.
+  when = readWhen(field("pickup").value);
+  if (when && +whenSpan(when).end <= Date.now()) { const next = new Date(); when.day = new Date(next.getFullYear(), next.getMonth(), next.getDate() + 1); field("pickup").value = whenText(when); }
+  showWhen();
+  /* One line fills everything it can understand and says what it did. */
+  const say = root.querySelector("#c-say"), said = root.querySelector("#say-note");
+  say.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); say.blur(); } });
+  say.addEventListener("input", () => {
+    const ids = new Set(Array.from(field("product").options, (option) => option.value)), stock = selectors.enrichedInventory(store.get()).filter((i) => ids.has(i.id));
+    const heard = readOffer(say.value, stock), done = [];
+    if (heard.item) { if (field("product").value !== heard.item.id) { field("product").value = heard.item.id; updateSource(); showWhen(); } done.push(esc(heard.item.product)); }
+    const item = stock.find((i) => i.id === field("product").value), max = Number(field("qty").max), step = stepFor(item?.unit);
+    const asked = heard.amount ? heard.amount(item?.unit || "") : heard.share ? max * heard.share : null;
+    if (asked > 0) {
+      const qty = Math.max(step, Math.min(max, Math.round(Math.floor(asked / step + 1e-6) * step * 100) / 100));
+      field("qty").value = qty; show(); done.push(`${quantity(qty)} ${esc(item.unit)}${asked > max ? " (all you have)" : ""}`);
+    } else if (heard.amount && item) done.push(`amount not changed, ${esc(item.product)} is counted in ${esc(item.unit)}`);
+    if (heard.price) { field("price").value = heard.price; show(); done.push(`${money(heard.price)} per ${esc(item?.unit || "unit")}`); }
+    if (heard.when) { when = heard.when; field("pickup").value = whenText(when); showWhen(); done.push(esc(whenText(when))); }
+    said.innerHTML = done.length ? `Filled in: <b>${done.join(" · ")}</b>` : say.value.trim() ? "Try a food, an amount, a price or a time." : "Or use the boxes below.";
+  });
+  field("product").addEventListener("change", () => { updateSource(); showWhen(); });
   field("qty").addEventListener("input", show); field("price").addEventListener("input", show);
   field("slide").addEventListener("input", () => { field("qty").value = field("slide").value; show(); });
   root.querySelector("#cl-publish").addEventListener("click", () => { if (root.querySelector("#c-more :invalid")) root.querySelector("#c-more").open = true; });
@@ -279,7 +337,7 @@ function createInit(root) {
     button.disabled = true; error.textContent = "";
     const state = store.get();
     const item = selectors.enrichedInventory(state).find((i) => i.id === field("product").value);
-    const values = { inventoryItemId: item?.id, qty: Number(field("qty").value), price: Number(field("price").value), minOrder: Number(field("min").value), shelfHours: Number(field("shelf").value), pickup: field("pickup").value.trim(), notes: field("notes").value.trim(), cond: field("cond").value, storage: field("storage").value };
+    const values = { inventoryItemId: item?.id, qty: Number(field("qty").value), price: Number(field("price").value), minOrder: Number(field("min").value), shelfHours: Number(field("shelf").value), pickup: when ? whenText(when) : field("pickup").value.trim(), notes: field("notes").value.trim(), cond: field("cond").value, storage: field("storage").value };
     try {
       if (!item) throw new Error("This inventory batch is no longer available.");
       const suggested = priceRange(item);

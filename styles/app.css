@@ -211,3 +211,7 @@ button, a, input, select, summary { touch-action: manipulation; }
   .notif-page { flex-wrap: wrap; } .notif .n-title, .notif .n-body { font-size: 14.5px; }
 }
 @media (max-width: 820px) { #profile-form .row.wrap > .field { flex-basis: 100%; } .picture section { scroll-margin-top: 70px; } }
+/* ---------- Typed pickup time and one-line offer ---------- */
+.quick-say { padding: 18px 20px; border-radius: 24px; background: var(--primary-dim); } .quick-say .input { background: var(--surface); height: 52px; } .quick-say p { margin-top: 8px; }
+.when .chips { margin: 10px 0 0; padding: 2px 0; } .when-times { display: flex; align-items: center; gap: 10px; margin-top: 10px; } .when-times label { margin: 0; } .when-times .input { flex: 1; min-width: 0; }
+#when-note { margin-top: 10px; color: var(--text-secondary); } #when-note b, #say-note b { color: var(--primary-strong); } #when-note.bad { color: var(--danger); font-weight: 580; }
