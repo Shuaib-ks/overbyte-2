@@ -9,7 +9,8 @@ const calmMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").m
 const num = (value) => fmtNum(value, value % 1 ? 1 : 0);
 const MOST = 8;
 const seen = new Map(); // Where each food was, so an update never makes it jump.
-let fullest = 0, frame = 0, talkTimer = 0;
+const fullest = {}; // The most each tank has held on this visit.
+let frame = 0, talkTimer = 0;
 
 const live = (inventory) => inventory.filter((i) => i.qty > 0);
 export function tankTotals(inventory) {
@@ -38,9 +39,9 @@ export function mountTank(root, { onTap, onLift }) {
   const box = root.querySelector("[data-tank]");
   if (!box) return;
   const kg = Number(box.dataset.kg), still = calmMotion(), say = box.querySelector(".tank-say");
-  fullest = Math.max(fullest, kg);
-  const drop = fullest ? (1 - kg / fullest) * 0.3 : 0; // The level falls as food leaves on this visit.
-  const bodies = [...box.querySelectorAll(".floaty")].map((el, i) => ({ el, i, id: el.dataset.food, r: parseFloat(el.style.getPropertyValue("--s")) / 2, depth: depthOf(Number(el.dataset.hours)), vx: 0, vy: 0, held: null }));
+  const most = fullest[box.dataset.tank] = Math.max(fullest[box.dataset.tank] || 0, kg);
+  const drop = most ? (1 - kg / most) * 0.3 : 0; // The level falls as food leaves on this visit.
+  const bodies = [...box.querySelectorAll(".floaty")].map((el, i) => ({ el, i, id: el.dataset.food, r: parseFloat(el.style.getPropertyValue("--s")) / 2, half: el.dataset.depth ? el.querySelector("span").offsetWidth / 2 : 0, depth: el.dataset.depth ? Number(el.dataset.depth) : depthOf(Number(el.dataset.hours)), vx: 0, vy: 0, held: null }));
   let W = 0, H = 0, surface = 0, speaker = 0;
   const measure = () => {
     W = box.clientWidth; H = box.clientHeight; surface = Math.max(64, H * 0.17) + drop * H;
@@ -48,7 +49,8 @@ export function mountTank(root, { onTap, onLift }) {
     const floor = H - 92, columns = Math.max(1, bodies.length);
     bodies.forEach((b) => {
       const slot = (b.i * 2 + (b.i >= columns / 2 ? 1 - (columns % 2) : 0)) % columns; // Neighbours in time are not neighbours in space.
-      b.tx = b.r + 12 + (W - 2 * b.r - 24) * (columns === 1 ? 0.5 : slot / (columns - 1));
+      const side = Math.max(b.r, b.half); // Long names stay inside the glass.
+      b.tx = side + 12 + (W - 2 * side - 24) * (columns === 1 ? 0.5 : slot / (columns - 1));
       b.ty = surface + b.r * 0.35 + Math.max(0, floor - surface - b.r * 1.5) * b.depth;
     });
   };

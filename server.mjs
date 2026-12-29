@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { openDatabase } from "./server/database.mjs";
 import { describeError } from "./server/diagnostics.mjs";
 import * as bowls from "./server/bowls.mjs";
-import { askGemini, asksFor, context, guideAnswer } from "./server/assistant.mjs";
+import * as customers from "./server/customers.mjs";
+import { askGemini, asksFor, context, guideAnswer, EAT_PAGES, eatContext, eatGuide, eatHelper } from "./server/assistant.mjs";
 import { Service, HttpError, SESSION_MAX_AGE } from "./server/service.mjs";
 const root = dirname(fileURLToPath(import.meta.url));
 const readCookie = (req, name) =>
@@ -64,8 +65,17 @@ export function createApp({
     res.setHeader("X-Request-Id", requestId);
     const stateFor = (user) => {
       const start = performance.now();
-      try { return service.state(user); }
+      try { return user?.kind === "customer" ? customers.state(service, user) : service.state(user); }
       finally { timing.stateMs += performance.now() - start; }
+    };
+    const endSession = (token) => customers.isCustomerToken(token) ? customers.logout(service, token) : service.logout(token);
+    // Gemini when it can, the built-in guide when it cannot. Nothing touches the database while waiting.
+    const chat = async (who, ask, facts, guide, helper) => {
+      let online = Boolean(geminiKey);
+      if (online) try { service.authAttempt([`chat:${who}`], { limit: 40 }); service.authAttempt(["chat:all"], { limit: 400 }); }
+      catch (error) { if (error.status !== 429) throw error; online = false; }
+      service.telemetry = null;
+      return (online && await askGemini({ ...ask, ...helper, facts, key: geminiKey, model: geminiModel, fetchImpl })) || guide(ask.message, facts);
     };
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
@@ -169,7 +179,7 @@ export function createApp({
         if (path === "/api/bowls/cancel" && req.method === "POST")
           return json(res, 200, { result: bowls.cancelByGuest(service, p.key) });
         const token = readCookie(req, cookieName);
-        let user = service.session(token);
+        const user = customers.isCustomerToken(token) ? customers.session(service, token) : service.session(token);
         if (path === "/api/state" && req.method === "GET")
           return json(res, 200, stateFor(user));
         if (
@@ -184,9 +194,9 @@ export function createApp({
               .slice(0, 254)}`,
           ]);
           const auth = path.endsWith("signup")
-            ? service.signup(p)
-            : service.login(p);
-          service.logout(token);
+            ? p.kind === "customer" ? customers.signup(service, p) : service.signup(p)
+            : customers.login(service, p);
+          endSession(token);
           res.setHeader("Set-Cookie", cookie(auth.token));
           return json(res, 200, {
             result: { id: auth.user.id },
@@ -194,7 +204,7 @@ export function createApp({
           });
         }
         if (path === "/api/auth/logout" && req.method === "POST") {
-          service.logout(token);
+          endSession(token);
           res.setHeader("Set-Cookie", cookie("", true));
           return json(res, 200, {
             result: { ok: true },
@@ -204,16 +214,24 @@ export function createApp({
         if (!user) throw new HttpError(401, "Please sign in to continue.");
         if (req.method === "GET")
           throw new HttpError(404, "Endpoint not found.");
+        // Customers stop here. Nothing below this block can be reached with a customer's login.
+        if (user.kind === "customer") {
+          let done, order;
+          if (path === "/api/chat" && req.method === "POST")
+            return json(res, 200, await chat(user.id, asksFor(p, EAT_PAGES, "my-home"), eatContext(stateFor(user)), eatGuide, eatHelper));
+          if (path === "/api/my/bowls" && req.method === "POST") {
+            service.authAttempt([`eat:${user.id}`], { limit: 40, message: "Too many reservations. Try again in 15 minutes." });
+            done = customers.reserve(service, user, p);
+          } else if ((order = path.match(/^\/api\/my\/bowls\/([\w-]+)\/cancel$/)) && req.method === "POST")
+            done = customers.cancel(service, user, order[1]);
+          else if (path === "/api/my/profile" && req.method === "PATCH")
+            done = customers.update(service, user.id, p);
+          else throw new HttpError(403, "This is for food businesses. You are signed in as a customer.");
+          return json(res, 200, { result: done, state: stateFor(customers.session(service, token)) });
+        }
         const b = user.business_id;
         if (path === "/api/chat" && req.method === "POST") {
-          // Everything the helper needs is read before waiting on Gemini; nothing touches the database after.
-          const ask = asksFor(p), facts = context(stateFor(user));
-          let online = Boolean(geminiKey);
-          if (online) try { service.authAttempt([`chat:${b}`], { limit: 40 }); service.authAttempt(["chat:all"], { limit: 400 }); }
-          catch (error) { if (error.status !== 429) throw error; online = false; }
-          service.telemetry = null;
-          const answer = online ? await askGemini({ ...ask, facts, key: geminiKey, model: geminiModel, fetchImpl }) : null;
-          return json(res, 200, answer || guideAnswer(ask.message, facts));
+          return json(res, 200, await chat(b, asksFor(p), context(stateFor(user)), guideAnswer));
         }
         let result, m;
         mutationStarted = performance.now();

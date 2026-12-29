@@ -85,6 +85,11 @@ const validPassword = (p, h) => {
   );
 };
 const dummyHash = passwordHash("invalid-account-password");
+export const accounts = {
+  email, passwordHash, validPassword,
+  /** One email, one account, whichever kind it is. */
+  taken: (service, e) => Boolean(service.one("SELECT 1 AS used FROM users WHERE email=? UNION ALL SELECT 1 FROM customers WHERE email=? LIMIT 1", e, e)),
+};
 const defaults = {
   autoAlerts: true,
   listingSuggestions: true,
@@ -109,7 +114,7 @@ const handoverCode = () => String(randomInt(10000)).padStart(4, "0");
 const hours = (t) => Math.max(0, (Date.parse(t) - Date.now()) / 3600000);
 const minutes = (t) =>
   Math.max(0, Math.floor((Date.now() - Date.parse(t)) / 60000));
-const distance = (a, b) => {
+export const distance = (a, b) => {
   if ([a.lat, a.lng, b.lat, b.lng].some((v) => v == null)) return null;
   const rad = (n) => (n * Math.PI) / 180;
   const x =
@@ -236,7 +241,7 @@ export class Service {
       type = str(p.type || "Restaurant", "Business type", 60),
       loc = str(p.loc, "Location", 240);
     return this.tx(() => {
-      if (this.one("SELECT id FROM users WHERE email=?", e))
+      if (accounts.taken(this, e))
         fail("An account already uses this email. Sign in instead.", 409);
       const b = id("biz"),
         u = id("usr");

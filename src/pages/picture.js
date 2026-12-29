@@ -55,7 +55,7 @@ function body(inside) {
 const TITLE = "Stop it at the bin, not at the hospital.";
 export const inside = () => `<div class="picture">${pageHead(TITLE, "One kitchen’s waste is small. A town’s waste can end up in the water.")}${body(true)}</div>`;
 export function render() {
-  const home = store.get().authed ? ["#/app/picture", "Back to my kitchen"] : ["#/signup", "Add my kitchen"];
+  const { authed, kind } = store.get(), home = !authed ? ["#/signup/business", "Add my kitchen"] : kind === "customer" ? ["#/my/home", "Back to my bowls"] : ["#/app/picture", "Back to my kitchen"];
   return `<div class="w"><nav class="w-nav" aria-label="Welcome"><a href="#/" class="row gap-10">${logoMark(38)}${wordmark()}</a><div class="row gap-8"><a class="btn btn-ghost" href="#/eat">Hungry?</a><a class="btn btn-primary" href="${home[0]}">${home[1]}</a></div></nav><main class="picture"><h1 class="picture-title">${TITLE}</h1><p class="w-lead">One kitchen’s waste is small. A town’s waste can end up in the water.</p>${body(false)}</main><footer class="w-foot"><span>Food finds its next home.</span><a href="#/">About OverByte</a></footer></div>`;
 }
 

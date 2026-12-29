@@ -15,7 +15,7 @@ The database is `data/overbyte.sqlite`; restarting the server or closing the bro
 
 ### Offline demo
 
-`npm run demo` rebuilds `data/demo.sqlite` with fictional businesses. http://localhost:3000 shows two kitchens side by side and http://localhost:3000/bowls shows a kitchen beside a customer, all signed in, with a **Start over** button. It also uses ports 3001 to 3003. Only this local demo allows the app to be framed. It never opens the normal or hosted database. Pitch notes: [docs/sparkathon-pitch.md](docs/sparkathon-pitch.md).
+`npm run demo` rebuilds `data/demo.sqlite` with fictional businesses. http://localhost:3000 shows two kitchens side by side and http://localhost:3000/bowls shows a kitchen beside a customer, all signed in, with a **Start over** button. It also uses ports 3001 to 3004. Only this local demo allows the app to be framed. It never opens the normal or hosted database. Pitch notes: [docs/sparkathon-pitch.md](docs/sparkathon-pitch.md).
 
 ## Works without a POS
 
@@ -27,7 +27,7 @@ Shows what a kitchen is forecast to run short of, then fills it from surplus wit
 
 ## Bowls (business to customer)
 
-A kitchen cooks stock into bowls at **Bowls**; the ingredients leave its inventory. Anyone can open `#/eat`, reserve up to six without an account, and collect with a 4-digit code. Payment is at the counter. The guest's key stays on their device and only its hash is stored. First names are cleared after seven days, the next time someone reserves. Kitchens must state the diet type and allergens, and are responsible for their own food licence.
+A kitchen cooks stock into bowls at **Bowls**; the ingredients leave its inventory. Sign-up asks whether someone is a **Customer** or a **Business**. Customers get their own app at `#/my/home` (floating bowls, Feed me, search, pickup codes, food preferences, what they rescued); they live in separate tables and can never open a business endpoint. Anyone can also open `#/eat`, reserve up to six without an account, and collect with a 4-digit code. Payment is at the counter. The guest's key stays on their device and only its hash is stored. First names are cleared after seven days, the next time someone reserves. Kitchens must state the diet type and allergens, and are responsible for their own food licence.
 
 ## Helper
 

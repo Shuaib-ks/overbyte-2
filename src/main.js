@@ -12,7 +12,8 @@ import { mountHelper, openHelper } from "./helper.js";
 import { openAddInventory } from "./inventory-form.js";
 import { openSalePicker } from "./sale-form.js";
 import { esc } from "./util.js";
-import { returningUserRoute, startupView } from "./startup.js";
+import { homeRoute, returningUserRoute, startupView } from "./startup.js";
+import { feedMe, myBar, myDepth, myTabs, noticeBowls } from "./my-shell.js";
 import { firstLook, turnSparks } from "./spark.js";
 import { toast, notifItem, openModal, modalHead, closeModal } from "./ui.js";
 
@@ -32,6 +33,7 @@ import * as intelligence from "./pages/intelligence.js";
 import * as notificationsPage from "./pages/notifications.js";
 import * as me from "./pages/me.js";
 import * as picture from "./pages/picture.js";
+import * as my from "./pages/my.js";
 import * as settings from "./pages/settings.js";
 
 /* ---------- Routes ---------- */
@@ -44,6 +46,11 @@ const ROUTES = [
   { re: /^#\/app\/bowls$/, page: bowls, chrome: "app", navId: "bowls", title: "Bowls · OverByte" },
   { re: /^#\/login$/, page: auth, view: "login", chrome: "public", title: "Sign in · OverByte" },
   { re: /^#\/signup$/, page: auth, view: "signup", chrome: "public", title: "Create account · OverByte" },
+  { re: /^#\/signup\/(customer|business)$/, page: auth, view: "join", chrome: "public", title: "Create account · OverByte" },
+  { re: /^#\/my\/home$/, page: my, view: "home", chrome: "my", navId: "my-home", title: "Bowls near you · OverByte" },
+  { re: /^#\/my\/find$/, page: my, view: "find", chrome: "my", navId: "my-find", title: "Bowls · OverByte" },
+  { re: /^#\/my\/codes$/, page: my, view: "codes", chrome: "my", navId: "my-codes", title: "My bowls · OverByte" },
+  { re: /^#\/my\/me$/, page: my, view: "me", chrome: "my", navId: "my-me", title: "Me · OverByte" },
   { re: /^#\/onboarding$/, page: auth, view: "onboarding", chrome: "public", title: "Onboarding · OverByte" },
   { re: /^#\/app\/dashboard$/, page: dashboard, chrome: "app", navId: "dashboard", title: "Today · OverByte" },
   { re: /^#\/app\/tomorrow$/, page: tomorrow, chrome: "app", navId: "tomorrow", title: "Tomorrow’s List · OverByte" },
@@ -225,15 +232,14 @@ function renderRoute(meta = {}) {
   if (!ready) return;
   const quiet = Boolean(meta.quiet);
   const found = matchRoute();
-  if (!found) { location.hash = "#/app/dashboard"; return; }
-  const { route, params } = found;
   const s = store.get();
+  if (!found) { location.hash = s.authed ? homeRoute(s) : "#/login"; return; }
+  const { route, params } = found;
 
-  if (s.authed && ["login", "signup"].includes(route.view)) {
-    location.replace(store.get().onboarded ? "#/app/dashboard" : "#/onboarding");
-    return;
-  }
-  if (route.chrome === "app" && !s.authed) { location.hash = "#/login"; return; }
+  // Signed-in people skip sign-in, and customers and kitchens each stay in their own app.
+  const away = route.page === landing ? null : returningUserRoute(s, location.hash);
+  if (away) { location.replace(away); return; }
+  if (route.chrome !== "public" && !s.authed) { location.hash = "#/login"; return; }
   if (route.view === "onboarding" && !s.authed) { location.hash = "#/signup"; return; }
   if (route.chrome === "app" && !s.onboarded) { location.hash = "#/onboarding"; return; }
   if (renderedHash !== location.hash) {
@@ -248,7 +254,7 @@ function renderRoute(meta = {}) {
   document.title = route.title;
   currentRoute = { ...route, params };
 
-  if (route.chrome !== "app") {
+  if (route.chrome === "public") {
     dirtyForm = false;
     renderedHtml = "";
     mountHelper(null);
@@ -265,8 +271,9 @@ function renderRoute(meta = {}) {
 
   /* app chrome */
   const routeId = route.navId, view = route.view || "default";
-  const page = `${coach(route)}<div class="page">${route.page[view] ? route.page[view]({ params }) : route.page.render({ params, view })}</div>`;
-  const shell = `<div class="app-shell ${quiet ? "still" : ""}">${tabBar(route)}<div class="main-col">${topBar(route)}<main class="content" id="content" tabindex="-1"></main></div>${routeId === "dashboard" ? "" : outlookBubble(s)}</div>`;
+  const mine = route.chrome === "my";
+  const page = `${mine ? "" : coach(route)}<div class="page">${route.page[view] ? route.page[view]({ params }) : route.page.render({ params, view })}</div>`;
+  const shell = `<div class="app-shell ${quiet ? "still" : ""}">${mine ? myTabs(route) : tabBar(route)}<div class="main-col">${mine ? myBar(refreshError) : topBar(route)}<main class="content" id="content" tabindex="-1"></main></div>${mine || routeId === "dashboard" ? "" : outlookBubble(s)}</div>`;
   // A background check that changed nothing must not disturb the screen.
   const signature = shell.replace(' still"', ' "') + page;
   if (quiet && signature === renderedHtml) return;
@@ -283,11 +290,12 @@ function renderRoute(meta = {}) {
   mountHelper(routeId);
 
   /* shell listeners */
-  document.getElementById("bell-btn").addEventListener("click", openNotifDrawer);
+  document.getElementById("bell-btn")?.addEventListener("click", openNotifDrawer);
   document.getElementById("ask-btn").addEventListener("click", openHelper);
-  document.getElementById("search-btn").addEventListener("click", openSearch);
+  document.getElementById("search-btn")?.addEventListener("click", openSearch);
   document.getElementById("outlook-btn")?.addEventListener("click", () => openOutlook(store.get()));
-  document.getElementById("add-btn").addEventListener("click", openAddSheet);
+  document.getElementById("feed-btn")?.addEventListener("click", feedMe);
+  document.getElementById("add-btn")?.addEventListener("click", openAddSheet);
   document.getElementById("sync-bad").addEventListener("click", refreshWorkspace);
   document.getElementById("sync-status")?.addEventListener("click", refreshWorkspace);
 
@@ -299,18 +307,22 @@ function renderRoute(meta = {}) {
 store.subscribe((state, meta = {}) => {
   if (!ready) return;
   updateSyncLabel();
-  if (currentRoute?.chrome !== "app") return;
+  if (!currentRoute || currentRoute.chrome === "public") return;
   if (state.authed && meta.background && (dirtyForm || document.querySelector(".modal-veil, .drawer-veil, .menu") || app.contains(document.activeElement) && document.activeElement.matches("input, select, textarea, [contenteditable='true']"))) return;
   const lastScroll = window.scrollY;
   renderRoute({ quiet: Boolean(meta.background) });
   requestAnimationFrame(() => window.scrollTo(0, lastScroll));
 });
 
+// After the screen is up to date, tell a customer what happened to their bowl.
+store.subscribe((state) => { if (ready) noticeBowls(state); });
+
 /* Moving between screens slides like an app: deeper goes left, back goes right. */
 window.addEventListener("hashchange", () => {
-  const from = currentRoute, to = matchRoute()?.route, slides = ready && from?.chrome === "app" && to?.chrome === "app" && document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && !document.hidden;
+  const from = currentRoute, to = matchRoute()?.route, slides = ready && from && from.chrome !== "public" && from.chrome === to?.chrome && document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && !document.hidden;
   if (!slides) return renderRoute();
-  document.documentElement.dataset.nav = depth(to) >= depth(from) ? "in" : "out";
+  const deep = to.chrome === "my" ? myDepth : depth;
+  document.documentElement.dataset.nav = deep(to) >= deep(from) ? "in" : "out";
   const move = document.startViewTransition(() => renderRoute());
   move.ready.catch(() => {}); move.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.nav; });
 });

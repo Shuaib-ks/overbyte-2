@@ -14,7 +14,7 @@ export function render() {
   return `<div class="w">
     <nav class="w-nav" aria-label="Welcome"><a href="#/" class="row gap-10">${logoMark(38)}${wordmark()}</a><div class="row gap-8"><a class="btn btn-ghost" href="#/eat">Hungry?</a><a class="btn btn-ghost" href="#/login">Sign in</a></div></nav>
     <main>
-      <section class="w-hero"><div><h1>Before you buy fresh, check next door.</h1><p class="w-lead">One kitchen has too much. Another is about to buy the same thing. OverByte pours it across.</p><div class="w-doors"><a class="btn btn-primary btn-lg" href="#/signup">I run a kitchen ${icon("arrowRight", 17)}</a><a class="btn btn-secondary btn-lg" href="#/eat">I am hungry</a></div></div>
+      <section class="w-hero"><div><h1>Before you buy fresh, check next door.</h1><p class="w-lead">One kitchen has too much. Another is about to buy the same thing. OverByte pours it across.</p><div class="w-doors"><a class="btn btn-primary btn-lg" href="#/signup/business">I run a kitchen ${icon("arrowRight", 17)}</a><a class="btn btn-secondary btn-lg" href="#/eat">I am hungry</a></div><p class="w-join">New here? <a href="#/signup">Create an account</a></p></div>
         <div class="w-pour">${pourScene({ ...example, size: 138 })}<button class="btn btn-primary btn-lg" id="try-pour">Pour 3 kg across</button><small>Example. In the app, every jar shows real stock.</small></div></section>
       <section class="w-band w-talk"><div class="w-slide"><h2>Food that tells you when to hurry.</h2><p class="w-lead">Every item on your shelf has a mood, set by its real use-by time. The joke is the warning.</p>
           <label for="hours">Drag the clock: <output id="hours-out" for="hours">72 hours left</output></label><input class="range" id="hours" type="range" min="0" max="300" step="1" value="72"/></div>
@@ -27,7 +27,7 @@ export function render() {
       <section class="w-band"><h2>We count the drive too.</h2><div class="w-sum"><span>${kg(saved.food)} in the food</span><span>− ${kg(saved.trip)} for the trip</span><span style="color:var(--primary)">= ${kg(saved.net)} CO₂e saved</span></div>
         <p class="secondary" style="max-width:66ch">Example: 3 kg of chicken, collected 3 km away in a diesel van. An estimate from global averages. If a trip would emit more than it saves, OverByte tells you not to go.</p></section>
       <section class="w-band"><a class="picture-card" href="#/picture"><span class="flex-1"><small>The bigger picture</small><b>Stop it at the bin, not at the hospital.</b><span>What one kitchen’s waste has to do with clean water</span></span>${icon("arrowRight", 26)}</a></section>
-      <section class="w-end"><h2>Every kilo deserves a next home.</h2><a class="btn btn-lg" href="#/signup">Add my kitchen ${icon("arrowRight", 17)}</a></section>
+      <section class="w-end"><h2>Every kilo deserves a next home.</h2><a class="btn btn-lg" href="#/signup/business">Add my kitchen ${icon("arrowRight", 17)}</a></section>
     </main>
     <footer class="w-foot"><span>© ${new Date().getFullYear()} OverByte</span><span>Food finds its next home.</span></footer>
   </div>`;

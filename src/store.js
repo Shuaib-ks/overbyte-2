@@ -1,6 +1,6 @@
 /* The API is authoritative. No credentials or business records are stored in web storage. */
 import { PRODUCTS,setBusinesses } from './data.js';
-const empty=()=>({authed:false,authoritative:true,onboarded:false,bizId:null,user:null,businesses:[],inventory:{},salesHistory:[],listings:[],orders:[],alerts:[],notifications:[],analytics:{},impact:null,needs:[],demandNearby:[],insights:[],settings:{},sensors:[],watches:[],bowls:[],bowlOrders:[],bowlStats:{eaten:0,kg:0},syncAt:null,syncedAt:null,error:null});
+const empty=()=>({authed:false,authoritative:true,onboarded:false,bizId:null,user:null,businesses:[],inventory:{},salesHistory:[],listings:[],orders:[],alerts:[],notifications:[],analytics:{},impact:null,needs:[],demandNearby:[],insights:[],settings:{},sensors:[],watches:[],bowls:[],bowlOrders:[],bowlStats:{eaten:0,kg:0},kind:null,customer:null,menu:[],myBowls:[],saved:{bowls:0,kg:0,carbon:0,litres:0},syncAt:null,syncedAt:null,error:null});
 let state=empty(),generation=0,refreshing=null;
 const subs=new Set();
 const emit=meta=>subs.forEach(fn=>fn(state,meta));
@@ -63,6 +63,7 @@ export const actions={
   async createOrder(listingId,qty,options={}){const result=await mutate('/orders',{listingId,qty,idempotencyKey:options.idempotencyKey||crypto.randomUUID()});return state.orders.find(o=>o.id===result.id)||result;},
   advanceOrder:(id,code)=>mutate(`/orders/${encodeURIComponent(id)}/advance`,{code}),pickupStep:(id,p)=>mutate(`/orders/${encodeURIComponent(id)}/pickup`,p),shareNeeds:items=>mutate('/needs',{items}),cancelOrder:id=>mutate(`/orders/${encodeURIComponent(id)}/cancel`),
   cookBowls:p=>mutate("/kitchen/bowls",p),closeBowl:id=>mutate(`/kitchen/bowls/${encodeURIComponent(id)}/close`),handOverBowl:(id,code)=>mutate(`/kitchen/bowl-orders/${encodeURIComponent(id)}/collect`,{code}),cancelBowlOrder:id=>mutate(`/kitchen/bowl-orders/${encodeURIComponent(id)}/cancel`),
+  eatBowl:({key,bowlId,qty})=>mutate('/my/bowls',{key,bowlId,qty}),cancelMyBowl:id=>mutate(`/my/bowls/${encodeURIComponent(id)}/cancel`),updateMe:p=>mutate('/my/profile',p,'PATCH'),
   dismissAlert:id=>mutate(`/alerts/${encodeURIComponent(id)}/dismiss`),
   markRead:id=>mutate(`/notifications/${encodeURIComponent(id)}/read`),markAllRead:()=>mutate('/notifications/read-all'),
   addSensor:p=>mutate('/sensors',p),recordSensorReading:(id,p)=>mutate(`/sensors/${encodeURIComponent(id)}/readings`,p),

@@ -51,6 +51,10 @@ export const schema = `
   CREATE INDEX IF NOT EXISTS bowls_business ON bowls(business_id,created_at);
   CREATE TABLE IF NOT EXISTS bowl_orders(id TEXT PRIMARY KEY,bowl_id TEXT NOT NULL REFERENCES bowls(id),seller_id TEXT NOT NULL REFERENCES businesses(id),name TEXT NOT NULL,qty INTEGER NOT NULL CHECK(qty>0),total_paise INTEGER NOT NULL,status TEXT NOT NULL,code TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,key_hash TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS bowl_orders_seller ON bowl_orders(seller_id,created_at);
+  CREATE TABLE IF NOT EXISTS customers(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL COLLATE NOCASE,password_hash TEXT NOT NULL,diet TEXT NOT NULL,avoid TEXT NOT NULL DEFAULT '[]',lat REAL,lng REAL,created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS customer_sessions(token_hash TEXT PRIMARY KEY,customer_id TEXT NOT NULL REFERENCES customers(id),expires_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS customer_orders(order_id TEXT PRIMARY KEY REFERENCES bowl_orders(id),customer_id TEXT NOT NULL REFERENCES customers(id),created_at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS customer_orders_customer ON customer_orders(customer_id,created_at);
 `;
 
 // Inspect actual schema objects rather than depending on a PRAGMA version or

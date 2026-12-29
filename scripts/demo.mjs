@@ -10,6 +10,7 @@ import { Service } from '../server/service.mjs';
 import { createApp } from '../server.mjs';
 import { cook, reserve, handOver } from '../server/bowls.mjs';
 import { randomBytes } from 'node:crypto';
+import * as customers from '../server/customers.mjs';
 
 export const DEMO_PASSWORD = 'sparkathon-demo';
 const DAY = 86400000;
@@ -64,6 +65,24 @@ export function seedDemo(db) {
     handOver(service, kitchen, row.id, row.code);
   }
   cook(service, cafe, { name: 'Peanut lemon rice', diet: 'Veg', contains: 'Peanuts', price: 50, qty: 8, openHours: 3, ingredients: [{ inventoryItemId: cafeRice, qty: 1.2 }] });
+
+  // A kitchen by the lake, so the customer's app has some choice and some history. It cooks every gram it adds.
+  const lake = account('Lakeside Kitchen (Demo)', 'Restaurant', 'lake@demo.test', 'Muttom Road', 9.878, 76.735);
+  const dish = (name, diet, contains, price, qty, openHours, foods) => cook(service, lake, { name, diet, contains, price, qty, openHours,
+    ingredients: foods.map(([product, category, kg]) => ({ inventoryItemId: add(lake, product, category, kg, 60, 72), qty: kg })) }).id;
+  const eater = customers.signup(service, { name: 'Asha', email: 'asha@demo.test', password: DEMO_PASSWORD, diet: 'Non-veg' }).user;
+  customers.update(service, eater.id, { avoid: ['Peanut'], lat: 9.889, lng: 76.722 });
+  for (const [days, name, diet, contains, price, qty, foods] of [
+    [30, 'Tomato rice', 'Veg', 'None', 55, 2, [['Rice', 'Grocery', 0.8], ['Tomatoes', 'Produce', 0.6]]], [19, 'Paneer rice', 'Veg', 'Milk', 80, 1, [['Rice', 'Grocery', 0.8], ['Paneer', 'Dairy', 0.4]]],
+    [10, 'Chicken rice', 'Non-veg', 'None', 90, 2, [['Chicken Breast', 'Meat & Poultry', 0.7], ['Rice', 'Grocery', 0.8]]], [3, 'Egg rice', 'Egg', 'Egg', 60, 3, [['Rice', 'Grocery', 0.9], ['Tomatoes', 'Produce', 0.3]]]]) {
+    const id = dish(name, diet, contains, price, 4, 1, foods), { id: order } = customers.reserve(service, eater, { key: randomBytes(32).toString('hex'), bowlId: id, qty });
+    handOver(service, lake, order, service.one('SELECT code FROM bowl_orders WHERE id=?', order).code);
+    service.run("UPDATE bowls SET created_at=?,closes_at=?,status='Closed' WHERE id=?", at(-days * DAY - 3600000), at(-days * DAY), id);
+    service.run('UPDATE bowl_orders SET created_at=?,updated_at=? WHERE id=?', at(-days * DAY - 3000000), at(-days * DAY), order);
+  }
+  dish('Chicken curry bowl', 'Non-veg', 'None', 95, 6, 2.5, [['Chicken Breast', 'Meat & Poultry', 1.2], ['Rice', 'Grocery', 1]]);
+  dish('Egg fried rice', 'Egg', 'Egg', 65, 5, 1.5, [['Rice', 'Grocery', 1.4]]);
+  dish('Paneer tomato bowl', 'Veg', 'Milk', 85, 3, 5, [['Paneer', 'Dairy', 0.6], ['Tomatoes', 'Produce', 0.6]]);
   return { kitchen, cafe, farm };
 }
 
@@ -78,12 +97,12 @@ export function stagePage({ kitchen, cafe }) {
   a:focus-visible,button:focus-visible{outline:3px solid #2b6680;outline-offset:2px}
   ol{list-style:none;padding:0;display:grid;gap:14px}li{display:flex;gap:12px}li b{flex:none;width:28px;height:28px;border-radius:50%;background:#1f7a4d;color:#fff;display:grid;place-items:center;font-size:14px}em{font-style:normal;font-weight:650}
   main{display:flex;gap:24px;min-height:0;align-items:stretch}section{width:min(360px,34vw);display:flex;flex-direction:column;min-height:0}header{display:flex;align-items:center;gap:8px;padding:0 8px 10px;white-space:nowrap}h2{font-size:16px}header span{color:#4a564e;font-size:14px;margin-right:auto}
-  .phone{flex:1;min-height:0;border:9px solid #17231b;border-radius:44px;overflow:hidden;background:#f7f5ef}iframe{border:0;width:114%;height:114%;transform:scale(.8772);transform-origin:0 0;display:block}
+  .phone{flex:1;min-height:0;border:9px solid #17231b;border-radius:44px;overflow:clip;background:#f7f5ef}iframe{border:0;width:114%;height:114%;transform:scale(.8772);transform-origin:0 0;display:block}
   @media(max-width:900px){body{height:auto;overflow:auto;grid-template-columns:1fr;padding:18px}main{flex-direction:column}section{width:100%;max-width:400px;margin:auto}.phone{flex:none;height:86vh}}</style></head><body>
   <div class="bar"><h1>One kitchen’s extra is another’s order.</h1><nav class="tabs" aria-label="Demo"><a href="/" ${cafe.guest ? '' : 'aria-current="page"'}>Kitchen to kitchen</a><a href="/bowls" ${cafe.guest ? 'aria-current="page"' : ''}>Kitchen to customer</a></nav><form method="post" action="/reset"><button>Start over</button></form>
-  <ol>${(cafe.guest ? [['Customer', 'reserves a bowl.'], ['Kitchen', 'opens Pickups, then Bowls.'], ['Customer', 'shows the 4-digit code.'], ['Kitchen', 'types it in and hands over the bowl.']]
+  <ol>${(cafe.guest ? [['Customer', 'taps a floating bowl and reserves it.'], ['Kitchen', 'opens Pickups, then Bowls.'], ['Customer', 'shows the 4-digit code.'], ['Kitchen', 'types it in and hands over the bowl.']]
     : [['Kitchen', 'taps Offer it: the chicken has no plans.'], ['Café', 'opens List and taps Pour it to me.'], ['Kitchen', 'opens Pickups. Café shows its code.'], ['Kitchen', 'types the code. The food moves across.']]).map(([side, text], i) => step(i + 1, side, text)).join('')}</ol></div>
-  <main>${pane('Green Fork Kitchen', 'has too much', kitchen)}${cafe.guest ? pane('A hungry person', 'no account', cafe.url) : pane('Hilltop Café', 'needs some', cafe.url)}</main></body></html>`;
+  <main>${pane('Green Fork Kitchen', 'has too much', kitchen)}${cafe.guest ? pane('Asha, a customer', 'is hungry', cafe.url) : pane('Hilltop Café', 'needs some', cafe.url)}</main></body></html>`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -101,12 +120,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     http.createServer((req, res) => {
       const go = /^\/demo-login(?:\/(bowls))?$/.exec(req.url);
       if (!go || email === 'none') return app.handler(req, res);
-      const { token } = app.service.login({ email, password: DEMO_PASSWORD });
-      res.writeHead(302, { 'Set-Cookie': `${cookieName}=${token}; HttpOnly; SameSite=Lax; Path=/`, Location: `/#/app/${go[1] || 'dashboard'}`, 'Cache-Control': 'no-store' }).end();
+      const { token, user } = customers.login(app.service, { email, password: DEMO_PASSWORD });
+      res.writeHead(302, { 'Set-Cookie': `${cookieName}=${token}; HttpOnly; SameSite=Lax; Path=/`, Location: user.kind === 'customer' ? '/#/my/home' : `/#/app/${go[1] || 'dashboard'}`, 'Cache-Control': 'no-store' }).end();
     }).on('error', stop).listen(port + offset, '127.0.0.1');
     return `http://localhost:${port + offset}`;
   };
-  const kitchen = side(1, 'kitchen@demo.test'), cafe = side(2, 'cafe@demo.test'), guest = side(3, 'none');
+  const kitchen = side(1, 'kitchen@demo.test'), cafe = side(2, 'cafe@demo.test'), guest = side(3, 'none'), eater = side(4, 'asha@demo.test');
   http.createServer((req, res) => {
     if (req.method === 'POST' && req.url === '/reset' && (!req.headers.origin || req.headers.origin === stage)) {
       const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
@@ -116,10 +135,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
     if (req.method !== 'GET' || !['/', '/bowls'].includes(req.url)) return res.writeHead(404).end('Not found');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-    res.end(stagePage({ kitchen: `${kitchen}/demo-login${req.url === '/bowls' ? '/bowls' : ''}`, cafe: req.url === '/bowls' ? { url: `${guest}/#/eat`, guest: true } : { url: `${cafe}/demo-login` } }));
+    res.end(stagePage({ kitchen: `${kitchen}/demo-login${req.url === '/bowls' ? '/bowls' : ''}`, cafe: req.url === '/bowls' ? { url: `${eater}/demo-login`, guest: true } : { url: `${cafe}/demo-login` } }));
   }).on('error', stop).listen(port, '127.0.0.1', () => console.log(`\nOverByte DEMO (example data, reset on every start)
   Both sides:  ${stage}
   Customers:   ${stage}/bowls
+  No account:  ${guest}/#/eat
   Welcome:     ${guest}
   Helper:      ${process.env.GEMINI_API_KEY ? 'Gemini, with the built-in guide as backup' : 'built-in guide (no Gemini key found)'}\n`));
 }

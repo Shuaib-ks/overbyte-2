@@ -12,11 +12,15 @@ const ASKS = {
   bowls: ["How do I sell bowls?", "Do customers need an account?", "How do I check a code?"],
   orders: ["How does the 4-digit code work?", "The code does not work", "When do I get paid?"],
   picture: ["How does food waste make people ill?", "Is the 30% proven?", "What can my kitchen do today?"],
+  "my-home": ["What can I eat tonight?", "How does this work?", "Do I pay in the app?"],
+  "my-find": ["What is the cheapest bowl?", "How do I see what is near me?", "Is it safe for my allergy?"],
+  "my-codes": ["Where do I show my code?", "How do I cancel a bowl?", "What if I am late to collect?"],
+  "my-me": ["Who can see my location?", "How are carbon and water counted?", "How can I waste less at home?"],
   impact: ["How is carbon counted?", "Can I donate this?", "What if the trip is too long?"],
 };
 let host, log = [], busy = false, page = "dashboard";
 const face = () => `<span class="art">${foodArt("Tomatoes", "bare", "calm")}</span>`;
-const bubble = (m) => `<div class="say ${m.from}">${esc(m.text)}${(m.links || []).filter((l) => /^#\/app\//.test(l.href)).map((l) => `<br><a class="btn btn-primary btn-sm" href="${esc(l.href)}">${esc(l.label)} ${icon("arrowRight", 14)}</a>`).join("")}${m.source ? `<small>${m.source === "gemini" ? "Answered by Gemini. Check anything important." : "From the built-in guide"}</small>` : ""}</div>`;
+const bubble = (m) => `<div class="say ${m.from}">${esc(m.text)}${(m.links || []).filter((l) => /^#\/(app|my)\//.test(l.href)).map((l) => `<br><a class="btn btn-primary btn-sm" href="${esc(l.href)}">${esc(l.label)} ${icon("arrowRight", 14)}</a>`).join("")}${m.source ? `<small>${m.source === "gemini" ? "Answered by Gemini. Check anything important." : "From the built-in guide"}</small>` : ""}</div>`;
 
 export const openHelper = () => { if (host && host.dataset.open !== "1") open(); };
 
@@ -45,7 +49,7 @@ function open() {
   host.dataset.open = "1";
   host.innerHTML = `<section class="helper" role="dialog" aria-label="OverByte helper"><header class="helper-head">${face()}<div class="flex-1"><h2>Stuck? Ask the tomato.</h2><p>It knows every button.</p></div><button class="btn btn-ghost btn-icon" id="helper-close" aria-label="Close help">${icon("x", 18)}</button></header>
     <div class="helper-log" id="helper-log" aria-live="polite"></div>
-    <form class="helper-form"><div><input class="input" id="helper-text" maxlength="500" autocomplete="off" aria-label="Your question" placeholder="How do I…"/><button class="btn btn-primary btn-icon" aria-label="Send">${icon("arrowRight", 18)}</button></div><p>Your question and a short stock summary go to Google Gemini. No names or contacts, so please do not type any.</p></form></section>`;
+    <form class="helper-form"><div><input class="input" id="helper-text" maxlength="500" autocomplete="off" aria-label="Your question" placeholder="How do I…"/><button class="btn btn-primary btn-icon" aria-label="Send">${icon("arrowRight", 18)}</button></div><p>${page.startsWith("my-") ? "Your question and the bowls on offer" : "Your question and a short stock summary"} go to Google Gemini. No names or contacts, so please do not type any.</p></form></section>`;
   host.querySelector("#helper-close").addEventListener("click", () => closed(true));
   host.firstElementChild.addEventListener("keydown", (event) => { if (event.key === "Escape") closed(true); });
   host.querySelector("form").addEventListener("submit", (event) => { event.preventDefault(); const input = host.querySelector("#helper-text"); ask(input.value); });

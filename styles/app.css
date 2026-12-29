@@ -233,3 +233,34 @@ button, a, input, select, summary { touch-action: manipulation; }
 @media (max-width: 820px) { .home .outlook { padding: 20px 18px; border-radius: 28px; } .ol-tiles { gap: 12px; } .ol-tiles dd { font-size: 21px; } .ol-bubble { right: 14px; bottom: calc(var(--tab-h) + 14px + env(safe-area-inset-bottom)); width: 54px; height: 54px; } .app-shell:has(.ol-bubble) .content { padding-bottom: calc(var(--tab-h) + 92px + env(safe-area-inset-bottom)); } }
 /* A wide screen has room at the side, so the numbers sit in it, beside the tank and the next step. */
 @media (min-width: 1440px) { .app-shell:has(.home) :is(.bar, .content) { max-width: 1640px; } .home { grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.95fr) minmax(370px, 1fr); gap: 26px 36px; } .home .outlook { grid-column: 3; grid-row: 1 / 3; align-self: start; } .ol-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Joining: customer or business ---------- */
+.auth-panel.who { max-width: 460px; } .who-cards { display: grid; gap: 14px; margin-top: 28px; }
+.who-card { display: flex; align-items: center; gap: 18px; padding: 20px 18px 20px 16px; border-radius: 30px; background: var(--surface); border: 1.5px solid var(--border-strong); transition: transform var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease; }
+.who-card:hover, .who-card:focus-visible { border-color: var(--primary); background: var(--primary-dim); } .who-card:active { transform: scale(0.98); }
+.who-art { flex: none; width: 96px; height: 96px; transition: transform 0.25s var(--ease-spring); } .who-art .food-art, .who-art svg { width: 100%; height: 100%; } .who-card:hover .who-art { transform: rotate(-6deg) scale(1.08); }
+.who-card b { display: block; font-size: 26px; font-weight: 710; letter-spacing: -0.04em; line-height: 1.1; } .who-card strong { display: block; font-size: 16px; font-weight: 600; margin-top: 4px; } .who-card small { display: block; font-size: 14.5px; line-height: 1.35; color: var(--text-secondary); margin-top: 2px; } .who-card > svg { flex: none; color: var(--primary); }
+.who-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: 0 0 8px -5px; padding-right: 10px; font-size: 15.5px; font-weight: 600; color: var(--primary); }
+.picks-one label { cursor: pointer; } .picks-one input { position: absolute; opacity: 0; pointer-events: none; } .picks-one span { display: grid; place-items: center; min-height: 46px; padding: 0 8px; border-radius: 99px; font-size: 15px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.picks-one input:checked + span { background: var(--surface); color: var(--text-primary); box-shadow: 0 1px 4px rgba(23, 35, 27, 0.16); } .picks-one input:focus-visible + span { outline: 2px solid var(--border-focus); }
+.w-join { margin-top: 18px; font-size: 16px; color: var(--text-secondary); } .w-join a { color: var(--primary-strong); font-weight: 620; text-decoration: underline; text-underline-offset: 3px; }
+.eat-join { margin: 40px 0 0; }
+
+/* ---------- The customer's app ---------- */
+.my-brand .wordmark { font-size: 19px; font-weight: 700; letter-spacing: -0.03em; }
+.tank.eatery::after { content: "Let go to reserve it"; } .eatery .tank-foot { background: linear-gradient(transparent, rgba(12, 48, 30, 0.55)); }
+/* Food peeks out of a bowl. */
+.eatery .floaty::after, .plate::after { content: ""; position: absolute; z-index: 1; left: 3%; right: 3%; bottom: 0; height: 36%; border-radius: 10px 10px 999px 999px; background: linear-gradient(#fffdf6, #eadfc6); box-shadow: inset 0 5px 0 #f6eedb, 0 8px 14px -6px rgba(10, 50, 28, 0.4); pointer-events: none; }
+.eatery .floaty > .food-art { width: 88%; height: 88%; margin: -7% 6% 0; } .floaty em { position: absolute; z-index: 2; left: 0; right: 0; bottom: 9%; text-align: center; font-style: normal; font-size: 15px; font-weight: 720; letter-spacing: -0.02em; color: #4a3a1c; pointer-events: none; } .eatery .floaty > span { z-index: 2; top: calc(100% + 3px); }
+.row-price { font-size: 17px; font-weight: 680; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.heads-up { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 13px; border-radius: 14px; background: var(--warning-dim); color: var(--warning) !important; font-size: 15px; font-weight: 600; line-height: 1.35; } .heads-up svg { flex: none; margin-top: 2px; } .dish-info .heads-up { margin: 4px 0 14px; } .dish-info p:has(+ .heads-up) { margin-bottom: 0; }
+.weeks { margin: 4px 0 0; } .weeks figcaption { font-size: 14px; color: var(--text-secondary); } .weeks ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; } .weeks li { display: grid; grid-template-rows: 20px 84px 20px; justify-items: center; align-items: end; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; } .weeks b { font-size: 14px; font-weight: 680; color: var(--text-primary); } .weeks i { width: 100%; max-width: 38px; border-radius: 5px 5px 0 0; background: var(--used); transform-origin: bottom; animation: grow 0.7s var(--ease-out) both; } .still .weeks i { animation: none; } .weeks li > span:not(.sr) { border-top: 1px solid var(--border-strong); width: 100%; text-align: center; }
+@keyframes grow { from { transform: scaleY(0); } }
+.feed { display: grid; justify-items: center; text-align: center; gap: 6px; min-height: 318px; align-content: center; } .feed .mate-say { min-height: 0; } .feed h3 { font-size: 27px; font-weight: 710; letter-spacing: -0.04em; line-height: 1.1; margin-top: 14px; } .feed p:not(.mate-say) { color: var(--text-secondary); font-size: 15.5px; }
+.plate { position: relative; width: 150px; height: 150px; margin-top: 10px; } .plate .food-art { width: 88%; height: 88%; margin: -7% 6% 0; } .plate svg { width: 100%; height: 100%; }
+.plate.landed { animation: land 0.55s var(--ease-spring) both; } @keyframes land { from { transform: translateY(-46px) rotate(-9deg) scale(0.86); opacity: 0.3; } } .plate.spin .food-art { animation: toss 0.095s linear; } @keyframes toss { from { transform: translateY(-16px); } }
+.my-home .row-link .art .food-art, .my-home .row-link .art svg { width: 100%; height: 100%; } .small-note { margin-top: 12px; font-size: 14.5px; line-height: 1.45; color: var(--text-secondary); }
+@media (min-width: 821px) { .my-brand { visibility: hidden; } }
+.my-home .now h1 { font-size: clamp(32px, 3.8vw, 50px); }
+@media (max-width: 420px) { .who-card { padding: 16px 12px; gap: 12px; } .who-art { width: 68px; height: 68px; } .picks-one span { font-size: 14px; padding: 0 4px; } }
+@media (prefers-reduced-motion: reduce) { .weeks i, .plate.landed, .plate.spin .food-art { animation: none; } }
