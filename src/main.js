@@ -6,6 +6,7 @@ import { store, actions, selectors } from "./store.js";
 import { icon, logoMark, wordmark, foodArt } from "./icons.js";
 import { nextSteps } from "./guide.js";
 import { runStep } from "./steps.js";
+import { outlookBubble, openOutlook } from "./outlook.js";
 import { settleJars } from "./pour.js";
 import { mountHelper, openHelper } from "./helper.js";
 import { openAddInventory } from "./inventory-form.js";
@@ -265,7 +266,7 @@ function renderRoute(meta = {}) {
   /* app chrome */
   const routeId = route.navId, view = route.view || "default";
   const page = `${coach(route)}<div class="page">${route.page[view] ? route.page[view]({ params }) : route.page.render({ params, view })}</div>`;
-  const shell = `<div class="app-shell ${quiet ? "still" : ""}">${tabBar(route)}<div class="main-col">${topBar(route)}<main class="content" id="content" tabindex="-1"></main></div></div>`;
+  const shell = `<div class="app-shell ${quiet ? "still" : ""}">${tabBar(route)}<div class="main-col">${topBar(route)}<main class="content" id="content" tabindex="-1"></main></div>${routeId === "dashboard" ? "" : outlookBubble(s)}</div>`;
   // A background check that changed nothing must not disturb the screen.
   const signature = shell.replace(' still"', ' "') + page;
   if (quiet && signature === renderedHtml) return;
@@ -285,6 +286,7 @@ function renderRoute(meta = {}) {
   document.getElementById("bell-btn").addEventListener("click", openNotifDrawer);
   document.getElementById("ask-btn").addEventListener("click", openHelper);
   document.getElementById("search-btn").addEventListener("click", openSearch);
+  document.getElementById("outlook-btn")?.addEventListener("click", () => openOutlook(store.get()));
   document.getElementById("add-btn").addEventListener("click", openAddSheet);
   document.getElementById("sync-bad").addEventListener("click", refreshWorkspace);
   document.getElementById("sync-status")?.addEventListener("click", refreshWorkspace);

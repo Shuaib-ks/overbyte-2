@@ -9,6 +9,7 @@ import { mood, says, spareOf } from "../talk.js";
 import { tank, mountTank } from "../tank.js";
 import { openFoodSheet } from "../food-sheet.js";
 import { nextSteps } from "../guide.js";
+import { outlookPanel } from "../outlook.js";
 import { stepButton } from "../steps.js";
 import { spark, nextSpark, litres } from "../spark.js";
 import { askTomato } from "../helper.js";
@@ -37,7 +38,8 @@ function home(biz, inventory, steps) {
     ${rest.length ? `<h2 class="sec-title">After that</h2><div class="rows">${rest.slice(0, 3).map((next) => {
       const inner = `<span class="art">${next.product ? foodArt(next.product, "bare", "calm") : icon("mapPin", 26)}</span><span class="flex-1"><b>${esc(next.title)}</b><small>${esc(next.label)}</small></span>${icon("chevronRight", 20)}`;
       return next.href ? `<a class="row-link" href="${next.href}">${inner}</a>` : `<button type="button" class="row-link" data-do="${next.action}">${inner}</button>`;
-    }).join("")}</div>` : ""}</div></div>`;
+    }).join("")}</div>` : ""}</div>
+    ${outlookPanel(store.get())}</div>`;
 }
 
 /* One true number, one what-if, and somewhere to think it through. */
