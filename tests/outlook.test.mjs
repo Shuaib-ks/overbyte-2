@@ -22,6 +22,22 @@ test('stock already reserved by a buyer is not counted as at risk', () => {
   assert.deepEqual([row.used, row.left], [3, 2]);
 });
 
+test('food on offer with no buyer is still at risk; only food a buyer reserved is safe', () => {
+  const chicken = { id: 'c', product: 'Chicken Breast', qty: 33, availableToList: 0, shelfHours: 13, forecastAvailable: false };
+  const offer = (more) => ({ inventoryItemId: 'c', status: 'Active', qtyRemaining: 33, shelfHours: 13, ...more });
+  const row = (item, listings) => { const [r] = outlook([item], listings); return [r.state, r.left, r.used, r.unsure]; };
+  const base = item(chicken);
+  assert.deepEqual(row(base, [offer()]), ['risk', 33, 0, 0], 'the reported bug: this said Okay for now');
+  assert.deepEqual(row(base, [offer({ qtyRemaining: 20 })]), ['risk', 20, 13, 0], 'a buyer took 13');
+  assert.deepEqual(row(base, []), ['taken', 0, 33, 0]);
+  assert.deepEqual(row(base, [offer({ inventoryItemId: null })]), ['taken', 0, 33, 0], 'other kitchens\u2019 offers are ignored');
+  assert.deepEqual(row(item({ ...chicken, shelfHours: 200, availableToList: 10 }), [offer({ qtyRemaining: 20, shelfHours: 200 })]), ['extra', 20, 3, 10]);
+  assert.deepEqual(row(item({ ...chicken, forecastAvailable: true, availableToList: 13, surplus: { mid: 5 } }), [offer({ qtyRemaining: 20 })]), ['risk', 25, 8, 0]);
+  const html = outlookPanel(state([base], { listings: [offer()] }));
+  assert.match(html, /33 kg<\/b> at risk/); assert.match(html, /all on offer, no buyer yet/); assert.match(html, /1 food at risk within 48 hours/); assert.doesNotMatch(html, /Okay/);
+  assert.match(outlookBubble(state([base], { listings: [offer()] })), /1 food with a gap/);
+});
+
 test('oversupply, shortage and expired stock are told apart', () => {
   assert.equal(one({ shelfHours: 200, surplus: { mid: 3 } }).state, 'extra');
   assert.deepEqual([one({ shortage: { qty: 4 } }).state, one({ shortage: { qty: 4 } }).short], ['short', 4]);
